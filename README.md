@@ -6,6 +6,7 @@ See the [Product Requirements Document](docs/PRD.md) and the [problem statement]
 
 ## Repo layout
 - `docs/PRD.md`: product requirements
+- `docs/DESIGN.md`: high-level design (architecture, components, decision logic, team split)
 - `docs/DOMAIN.md`: domain primer on agentic AI security (threats, defences, what it means for us)
 - `docs/RULES.md`: competition rules and guardrails. **Read before coding**; breaking them can disqualify us.
 - `sandbox/sentinel-sandbox-v1.1.zip`: the official Sentinel Sandbox starter kit (MIT, see its NOTICE). Unzip it and run `uv sync` inside.
