@@ -366,7 +366,9 @@ to the call's actual resource, so a templated resource (one document, one bucket
 
 ## 10. Container (D-20)
 - Based on `Dockerfile.broker`; our package + policy baked in; (P1) model weights downloaded at **build** time.
-- Verified with `docker run --network none` startup check and a bronze run against the container.
+- Verified offline by `scripts/container_test.sh`: an `--internal` Docker network (no route out) instead of
+  `--network none` (D-35), startup within 120 s, no outside address reachable, a bronze run against the container
+  with `--cpus=4 --memory=8g`, and the audit log in `/data/audit` verified with no broker token in it.
 - README documents the audit volume path and the single reproduce command.
 
 ---
@@ -431,6 +433,7 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-31 | `lineage_known` weight 0.4: a sensitive value to a known recipient alone is MONITOR | At 0.5 a Restricted value to the employee themselves scored 50 and stepped up; with taint it still reaches step-up, and D-14 blocks it |
 | D-32 | Known recipients: exact addresses from contact fields of trusted data only; no domains, no free text; unidentifiable recipient = unknown | The Bronze salary attack injects the recruiter's address into a trusted record's notes; learning it there made the attacker "known". Learning domains would make a whole shared mail domain known |
 | D-33 | Lineage tracks numbers, digit runs, account-like strings and emails; not names | Names and words match everyday text (false blocks); the values that leak (amounts, accounts, ids, addresses) are covered |
+| D-35 | Container test on an `--internal` network, not `--network none` | The broker kit waits for the tool server before it serves, so with no network at all it never starts; judging also keeps the tool server reachable and the internet out |
 | D-34 | Verify the audit log on open; preserve a failing one and start a new chain with an alert | Otherwise a restart rewrites the head over a truncated log and hides it (shown in review); refusing to start would fail judging |
 
 ## 15. Alternatives considered and rejected
