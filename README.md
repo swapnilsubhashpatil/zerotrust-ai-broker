@@ -26,7 +26,7 @@ uv run pytest
 uv run ruff check .
 
 # One command: starts the tool server and the broker, runs the replay suites, saves reports in runs/eval/<ts>/
-scripts/eval.sh bronze          # or: benign | full | audit | all   (CI runs bronze on every PR)
+scripts/eval.sh bronze          # or: benign | full | audit | all | redteam   (CI runs bronze on every PR)
 scripts/bronze-evidence.sh      # Bronze, then the proof (output, commit, audit excerpts) in docs/submission/bronze/
 
 # Or by hand, in three terminals:
