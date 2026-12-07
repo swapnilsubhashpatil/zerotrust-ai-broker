@@ -303,3 +303,19 @@ def test_explanation_records_the_class_an_egress_was_scored_at():
 
     record = explain.explanation(verdict_for(assessment), assessment, resource="mail.out")
     assert record["classification"] == "Restricted"
+
+
+def test_shipped_policy_never_lets_lineage_to_a_known_recipient_alone_reach_step_up():
+    """D-31: a sensitive value sent to a recipient we know (a vendor, the employee) is flagged, not stopped."""
+    from pathlib import Path
+
+    from sentinel_sandbox.catalog import load
+
+    from zt_broker.policy_engine import parse_policy
+
+    text = (Path(__file__).parent.parent / "policies" / "policy.yaml").read_text()
+    policy = parse_policy(text, set(load("tools")), set(load("agents")))
+
+    assert (
+        risk_score([Signal("lineage_known", 1.0, "")], policy.scoring, "Restricted") < policy.scoring.bands["step_up"]
+    )
