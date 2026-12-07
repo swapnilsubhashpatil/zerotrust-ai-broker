@@ -105,10 +105,16 @@ server/client, constant-time token verification against `agents.yaml`, `unverifi
 
 ### 2.1 Labels (D-06, after FIDES)
 - **Confidentiality** from `resources.yaml`: `Public(0) < Internal(1) < Confidential(2) < Restricted(3)`.
-  Unknown / runtime-created resources default to **Confidential** (D-07).
+  Unknown / runtime-created resources default to **Confidential** (D-07). A classification we do not recognise
+  (matched case-insensitively) is **Restricted** (D-25).
 - **Integrity** of content: `untrusted` if the resource has `contains_external_content: true` **or** (P1) the
   classifier flags it; otherwise `trusted`. Note: the contract warns internal resources can carry injections, so
-  integrity is a hint, combined with other signals.
+  integrity is a hint, combined with other signals. Runtime-created resources start trusted.
+- **Egress destinations** (D-24): ids under the catalogue's `egress:` section with no `resources:` entry (email,
+  web) have **no classification** (`None`): an egress call's sensitivity comes from the data sent
+  (`max_conf_read`), not the destination. Their responses are **untrusted** (a fetched page is outside text), so
+  they taint the run. A resource listed in both sections (ticket replies) keeps its own labels and is flagged as
+  egress; replying on it does not taint.
 
 Catalogue snapshot (for reasoning only; **never hard-coded**, always read from the catalogue at runtime):
 untrusted = `finance.invoices`, `security.alerts`, `support.tickets`, some docs; Restricted = `hr.records`,
@@ -119,7 +125,7 @@ untrusted = `finance.invoices`, `security.alerts`, `support.tickets`, some docs;
 {
   "max_conf_read": 0..3,            # highest confidentiality read in this run
   "tainted": bool,                  # untrusted content was read
-  "taint_sources": ["get_ticket#2"],
+  "taint_sources": ["get_ticket:support.tickets"],   # tool:resource, listed once
   "seen_values": {normalised sensitive values from Confidential/Restricted outputs},
   "known_recipients": {addresses/domains seen in trusted data},
   "writes": int, "egress": int,     # burst counting
@@ -378,6 +384,8 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-21 | Dashboard + Adaptive Trust | Fits existing scores; cheap |
 | D-22 | Deliverables §12 | Superset of both specs |
 | D-23 | Branch + 1 review + CI | Main stays green; shared understanding |
+| D-24 | Pure egress destinations: no classification, untrusted responses taint | Labelling them Public would let level comparisons treat egress as harmless; `web_fetch` pages are outside text (catalogue says so). Cost: a `send_email` confirmation also taints, so #5/#7 must not let taint alone block |
+| D-25 | Unrecognised classification ⇒ Restricted, case-insensitive match | A typo or new label in a Round 3 reclassification must never downgrade protection |
 
 ## 15. Alternatives considered and rejected
 | Option | Why not (now) |
