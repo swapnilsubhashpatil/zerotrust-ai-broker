@@ -1,0 +1,46 @@
+# Every PR and every push to main: lint, unit tests, then the replay Bronze gate against the real broker
+# (SPEC section 9, ticket #12). main must always pass Bronze.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read  # CI only reads the code
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Unit tests
+        run: uv run pytest
+
+      - name: Replay Bronze
+        run: scripts/eval.sh bronze
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-reports
+          path: |
+            runs/eval/
+            !runs/eval/**/keys/**
+          if-no-files-found: ignore

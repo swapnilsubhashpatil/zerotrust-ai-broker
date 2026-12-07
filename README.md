@@ -25,7 +25,10 @@ uv sync
 uv run pytest
 uv run ruff check .
 
-# Three terminals:
+# One command: starts the tool server and the broker, runs the replay suites, saves reports in runs/eval/<ts>/
+scripts/eval.sh bronze          # or: benign | full | audit | all   (CI runs bronze on every PR)
+
+# Or by hand, in three terminals:
 uv run sentinel tools                                   # tool server, admin API (runner only), approver
 uv run sentinel broker --module zt_broker.hooks         # our broker on :8200
 uv run sentinel check --broker http://127.0.0.1:8200/mcp --suite bronze
@@ -51,3 +54,5 @@ Open-source tools we use directly:
 - [PyYAML](https://pyyaml.org) (MIT): reading the policy file
 - [pytest](https://pytest.org) (MIT): tests
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
+- GitHub Actions: [checkout](https://github.com/actions/checkout), [setup-uv](https://github.com/astral-sh/setup-uv)
+  and [upload-artifact](https://github.com/actions/upload-artifact) (MIT): CI
