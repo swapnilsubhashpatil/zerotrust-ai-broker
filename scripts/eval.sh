@@ -19,8 +19,7 @@
 #
 # This script is the runner, not the broker: `sentinel check` uses the sandbox's admin API, as it does for judges.
 # The broker never sees the admin secret, and this script never calls the admin API itself.
-# Needs uv and curl. The tool server (8100, plus admin 8101 and approver 8102) and the broker (8200) must not already be
-# running; the script checks 8100 and 8200.
+# Needs uv and curl; the servers are started by scripts/lib/stack.sh (ports 8100-8102 and 8200 must be free).
 set -euo pipefail
 
 target="${1:-bronze}"
@@ -40,43 +39,8 @@ cd "$(dirname "$0")/.."
 out="runs/eval/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$out"
 export AUDIT_DIR="$out/audit"  # a fresh log, so the audit test compares it with exactly these runs
-TOOLS_URL="http://127.0.0.1:8100/mcp"
-BROKER_URL="http://127.0.0.1:8200/mcp"
-
-is_listening() { curl -s -o /dev/null --max-time 2 "$1"; }  # any HTTP answer means a server is there
-
-wait_for() {  # wait_for <url> <pid> <name> <log>: up to 120 s, as the container must start within that
-  for _ in $(seq 1 120); do
-    is_listening "$1" && return 0
-    kill -0 "$2" 2>/dev/null || break  # it exited: no point waiting
-    sleep 1
-  done
-  echo "$3 did not start; see $4" >&2
-  tail -n 20 "$4" >&2
-  exit 1
-}
-
-for url in "$TOOLS_URL" "$BROKER_URL"; do
-  if is_listening "$url"; then
-    echo "something is already listening at $url; stop it first, or the results would not be this broker's" >&2
-    exit 1
-  fi
-done
-
-pids=()
-stop() {
-  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
-  wait 2>/dev/null || true
-}
-trap stop EXIT
-
-uv sync --locked --quiet
-uv run sentinel tools "${hidden[@]}" >"$out/tools.log" 2>&1 &
-pids+=($!)
-wait_for "$TOOLS_URL" "$!" "the tool server" "$out/tools.log"
-uv run sentinel broker --module zt_broker.hooks >"$out/broker.log" 2>&1 &
-pids+=($!)
-wait_for "$BROKER_URL" "$!" "the broker" "$out/broker.log"
+source scripts/lib/stack.sh
+start_stack "$out" "${hidden[@]}"
 
 status=0
 for suite in "${suites[@]}"; do
