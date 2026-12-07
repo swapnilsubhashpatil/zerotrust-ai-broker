@@ -39,6 +39,15 @@ REDACTED = "[REDACTED]"
 MIN_SECRET_LENGTH = 8  # shorter "secrets" would blank out ordinary words
 
 
+def default_audit_dir() -> Path:
+    """$AUDIT_DIR, else ./audit (local runs). The broker and zt-audit both use it."""
+    return Path(os.environ.get("AUDIT_DIR") or "audit")
+
+
+def key_path(audit_dir: Path) -> Path:
+    return Path(audit_dir) / "keys" / "audit.key"
+
+
 def head_path(log_path: Path) -> Path:
     return Path(log_path).with_name(Path(log_path).name + ".head")
 
@@ -50,7 +59,7 @@ def load_key(audit_dir: Path) -> bytes:
     """$AUDIT_HMAC_KEY if set; else keys/audit.key in the audit dir, created read-only on first start."""
     if env := os.environ.get("AUDIT_HMAC_KEY"):
         return env.encode()
-    path = Path(audit_dir) / "keys" / "audit.key"
+    path = key_path(audit_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         # Created with its final permissions in one step: never readable by others, even for a moment. O_EXCL makes

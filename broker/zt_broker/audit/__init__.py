@@ -16,9 +16,8 @@ threads.
 
 import os
 import threading
-from pathlib import Path
 
-from zt_broker.audit.chain import AuditChain, load_key
+from zt_broker.audit.chain import AuditChain, default_audit_dir, load_key
 
 _chain: AuditChain | None = None
 _lock = threading.Lock()
@@ -34,7 +33,7 @@ def _get_chain() -> AuditChain:
     global _chain
     with _lock:
         if _chain is None:
-            audit_dir = Path(os.environ.get("AUDIT_DIR") or "audit")
+            audit_dir = default_audit_dir()
             _chain = AuditChain(audit_dir, load_key(audit_dir), redact=_tokens)
             _chain.append(_startup_record(_chain.recovered))
         return _chain

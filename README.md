@@ -29,6 +29,13 @@ uv run ruff check .
 uv run sentinel tools                                   # tool server, admin API (runner only), approver
 uv run sentinel broker --module zt_broker.hooks         # our broker on :8200
 uv run sentinel check --broker http://127.0.0.1:8200/mcp --suite bronze
+
+# Audit log (./audit/audit.jsonl by default). verify reads the key from $AUDIT_HMAC_KEY or $AUDIT_DIR/keys/audit.key,
+# so run from the repo root or set AUDIT_DIR to the broker's audit directory (the container's /data/audit volume).
+uv run zt-audit verify audit/audit.jsonl                # exit 0 intact, 1 tampered (first bad seq + reason)
+uv run zt-audit view audit/audit.jsonl --decision BLOCK # readable timeline
+uv run zt-audit export audit/audit.jsonl --format ecs --out audit.ndjson   # ECS NDJSON for a SIEM
+uv run sentinel audit test audit/audit.jsonl --verify 'uv run zt-audit verify {log}' --runs runs/replay/<ts>/full
 ```
 
 `sentinel tools` writes `.sentinel/` (broker token and the runner's admin secret). It is git-ignored; never commit
