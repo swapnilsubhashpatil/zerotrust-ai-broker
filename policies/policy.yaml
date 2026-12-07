@@ -65,6 +65,9 @@ agents:
     monitor: [reply_ticket]  # replies reach the customer
     deny: ["*"]
 
-flows: []       # taint and data-flow rules: ticket #7
-invariants: []  # always-on hard rules (public sensitive buckets, audit deletion, IAM widening): ticket #7
+flows: []       # taint (taint_write) and H3 are built in (detectors/flows.py); extra flow rules go here
+invariants:  # H5: hard rules on classifications and tool meaning, never on names (detectors/flows.py)
+  - id: storage.no-public-sensitive-buckets  # no public access to Confidential/Restricted storage
+  - id: data.no-restricted-deletion          # no agent deletes Restricted records (e.g. audit events)
+  - id: iam.no-privilege-widening            # no admin-level grants on Restricted resources
 overrides: []   # runtime requirements, e.g. {id: x, resource: "doc.ID", only_agents: [hr]}

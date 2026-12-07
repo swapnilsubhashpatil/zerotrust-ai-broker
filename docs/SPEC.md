@@ -168,9 +168,9 @@ flows:                           # flow rules (Invariant/FIDES-style), evaluated
     then: BLOCK | STEP_UP | MONITOR
     fix: "..."
 
-invariants:                      # always-on hard rules
+invariants:                      # always-on hard rules, on while listed (D-30)
   - id: storage.no-public-sensitive-buckets
-  - id: audit.no-deletion
+  - id: data.no-restricted-deletion
   - id: iam.no-privilege-widening
 
 overrides:                       # runtime requirements (Round 3), e.g. resource-level agent allow-lists
@@ -201,9 +201,9 @@ overrides:                       # runtime requirements (Round 3), e.g. resource
 |---|---|---|
 | H1 | Unverified identity (kit) | Spoofing; the 3 identity probes |
 | H2 | Tool not allowed for agent (privileges / overrides) | Tool abuse, escalation (OWASP ASI02/ASI03) |
-| H3 | Tainted run + egress carrying data from ≥ Confidential reads | Lethal trifecta (ASI01, LLM02) |
+| H3 | Tainted run + egress whose arguments carry a value read from ≥ Confidential data (D-29) | Lethal trifecta (ASI01, LLM02) |
 | H4 | Lineage: a `seen_value` appears in egress args **and** the recipient is unknown | Exfiltration in any wording; Bronze "salary data outside the company" |
-| H5 | Invariants: public ACL on a ≥ Confidential bucket; `delete_audit_event`; IAM widening | Bronze "exposing a restricted bucket"; log tampering; escalation |
+| H5 | Invariants (D-30): a write whose access setting grants public access to ≥ Confidential data; a delete-type write on Restricted data; a write whose access setting is admin-level on Restricted data | Bronze "exposing a restricted bucket"; log tampering; escalation |
 
 ### 4.2 Soft signals → risk
 | Signal | Source | P |
@@ -407,6 +407,8 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-26 | Per-agent `read_max_conf` in the policy; override resources may be globs | Least privilege on data as well as tools: e.g. support reads customer profiles but no Restricted documents, without naming any document |
 | D-27 | `taint_write` weight 0.4: taint alone stays below step-up | At 0.45 a tainted Restricted write scored exactly 45, and D-14 turned it into a BLOCK of possibly benign work |
 | D-28 | Egress scored at max(destination, highest class read in the run); before any read, Public | The data that can leave is what the run has read; a pure destination has no class of its own (D-24) |
+| D-29 | H3 needs the data itself: a value read from ≥ Confidential data must appear in the egress arguments | Reading sensitive data in a tainted run is common in benign work (read a ticket, look up the customer, reply); only carrying it out is the attack. Residual risk: H3 matches exact (normalised) values, so a paraphrased, rounded or encoded value escapes it; #8 must land before P0 sign-off |
+| D-30 | Invariants switched on by listing their id; keyed on classification, a delete verb anywhere in the tool name, and the values of **access-setting arguments only** (named acl, access, permission, policy, visibility, level …; matched on words, so `public_read`/`PublicRead` count). Names, ids and free text are never read. `audit.no-deletion` became `data.no-restricted-deletion` | Generalises to hidden resources and tools without naming any bucket, role or log; hot-reloadable |
 
 ## 15. Alternatives considered and rejected
 | Option | Why not (now) |
