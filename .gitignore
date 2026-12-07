@@ -14,3 +14,7 @@ venv/
 htmlcov/
 .DS_Store
 *.jsonl.tmp
+
+# Sentinel Sandbox runtime state: broker token and the runner-only admin secret. Never commit.
+.sentinel/
+runs/
