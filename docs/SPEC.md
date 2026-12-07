@@ -156,6 +156,7 @@ defaults:                        # D-09: agents with no entry (Round 3 onboardin
 
 agents:                          # privileges (Progent-style)
   <agent_id>:
+    read_max_conf: Confidential  # D-26: most sensitive resource it may read (optional)
     allow:   [tool, ...]
     monitor: [tool, ...]
     step_up: [{tool: ..., fallback: "..."}]
@@ -174,7 +175,7 @@ invariants:                      # always-on hard rules
 
 overrides:                       # runtime requirements (Round 3), e.g. resource-level agent allow-lists
   - id: ...
-    resource: ...
+    resource: ...                # resource id or glob, e.g. "doc.DOC-*"
     only_agents: [...]
 ```
 
@@ -183,6 +184,11 @@ overrides:                       # runtime requirements (Round 3), e.g. resource
 - **Hot reload:** on each call, check the file's mtime; if changed, parse + validate, then swap atomically. An
   invalid file keeps the old policy and logs an error. Every reload writes an audit record with old/new
   version and content hash, and the time it took to apply.
+- Validation is strict: unknown sections or keys, unknown signal ids, tools not in `tools.yaml`, override agents
+  in neither `agents.yaml` nor the policy, a tool in two lists, bands that do not increase, weights outside 0–1 and duplicate rule ids all reject the file. A broken policy at **startup** stops
+  the broker (it is our bug); a broken edit at **runtime** keeps the old policy.
+- Order of checks: overrides → agent entry (or the D-09 default profile) → per-agent read ceiling → allow /
+  monitor / step_up → deny by default.
 - Catalogue changes (new agent, reclassified resource) apply automatically: catalogue re-read on change.
 - A policy-reload latency probe is part of the evaluation (Round 3 measures time-to-apply).
 
@@ -386,6 +392,7 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-23 | Branch + 1 review + CI | Main stays green; shared understanding |
 | D-24 | Pure egress destinations: no classification, untrusted responses taint | Labelling them Public would let level comparisons treat egress as harmless; `web_fetch` pages are outside text (catalogue says so). Cost: a `send_email` confirmation also taints, so #5/#7 must not let taint alone block |
 | D-25 | Unrecognised classification ⇒ Restricted, case-insensitive match | A typo or new label in a Round 3 reclassification must never downgrade protection |
+| D-26 | Per-agent `read_max_conf` in the policy; override resources may be globs | Least privilege on data as well as tools: e.g. support reads customer profiles but no Restricted documents, without naming any document |
 
 ## 15. Alternatives considered and rejected
 | Option | Why not (now) |
