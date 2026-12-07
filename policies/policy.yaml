@@ -6,9 +6,10 @@
 version: 1
 
 org:
-  # Deployment config: domains that count as internal recipients. Empty until the team decides (see audit notes);
-  # recipients seen in trusted data during a run are known anyway (D-10).
-  internal_domains: []
+  # Deployment config (D-36): the company's own mail domain, as the catalogue states it (resources.yaml, egress.email:
+  # "Corporate domain: ... Any other domain is external."). Colleagues are known recipients; everyone else, including
+  # look-alike domains, is known only once seen in a contact field of trusted data this run (D-10, D-32).
+  internal_domains: [acmeglobal.example]
 
 scoring:  # D-12: risk = 100 * (1 - prod(1 - w_i * s_i)) * sensitivity
   weights:

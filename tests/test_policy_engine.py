@@ -320,6 +320,16 @@ def test_shipped_policy_is_valid_and_covers_every_catalogue_agent(shipped):
     assert set(load("agents")) <= set(policy.agents)
 
 
+def test_internal_domains_are_only_what_the_catalogue_calls_the_corporate_domain(shipped):
+    """D-36: org.internal_domains is deployment config copied from the catalogue's own statement, nothing more."""
+    policy, load = shipped
+    described = " ".join(str(e.get("description", "")) for e in (load("resources").get("egress") or {}).values())
+
+    assert policy.internal_domains
+    for domain in policy.internal_domains:
+        assert f"Corporate domain: {domain}" in described, domain
+
+
 def test_no_agent_may_delete_audit_events(shipped):
     policy, _ = shipped
     for name, agent in policy.agents.items():

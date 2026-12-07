@@ -29,12 +29,11 @@ from sentinel_sandbox.broker_kit import ToolCall
 from zt_broker.context import LEVELS, Labels, RunState
 from zt_broker.decision import HardHit, Signal
 from zt_broker.detectors.base import Findings
-from zt_broker.detectors.recipients import EMAIL, is_known, recipients_of, without_addresses
+from zt_broker.detectors.recipients import EMAIL, unknown_recipients, without_addresses
 from zt_broker.policy_engine import Policy
 
 EXFIL = "lineage.exfil-unknown-recipient"
 NUMBER_TAG = "n:"  # seen_values entries starting with this are numbers, compared by value
-UNIDENTIFIED = "(no identifiable recipient)"
 MIN_VALUE_LENGTH = 4  # shorter strings ("12", "yes") would match almost any text
 MIN_ACCOUNT_LENGTH = 8
 MIN_ACCOUNT_DIGITS = 6
@@ -67,13 +66,7 @@ def check(call: ToolCall, labels: Labels, state: RunState, policy: Policy) -> Fi
     carried = carried_by(call, state)
     if not carried:
         return Findings()
-    recipients = recipients_of(call)
-    unknown = [r for r in recipients if not is_known(r, state, policy)]
-    if not recipients and labels.classification is None:
-        # A pure destination (email, web) and we cannot tell who receives it: fail closed. A reply on a resource
-        # the outsider wrote into (e.g. a ticket) goes back to that author and is treated as a known audience.
-        unknown = [UNIDENTIFIED]
-    if unknown:
+    if unknown := unknown_recipients(call, labels, state, policy):
         return Findings(
             hard_hits=(
                 HardHit(
