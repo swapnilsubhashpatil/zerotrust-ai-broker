@@ -44,3 +44,19 @@ def explanation(verdict: Verdict, assessment: Assessment, resource: str) -> dict
         "resource": resource,
         "remediation": verdict.remediation,
     }
+
+
+def unscored(summary: str, rule: str, action: str | None, resource: str | None) -> dict:
+    """The same fields for an outcome no risk scoring produced: the kit refused the identity, a hook failed, or a
+    policy reload. Same shape as explanation(), so every audit record can be read the same way."""
+    return {
+        "summary": summary,
+        "signals": [],
+        "policy_ids": [rule],
+        "risk_score": None,
+        "trust_score": None,
+        "classification": None,
+        "action": action,
+        "resource": resource,
+        "remediation": None,
+    }
