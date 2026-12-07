@@ -18,3 +18,6 @@ htmlcov/
 # Sentinel Sandbox runtime state: broker token and the runner-only admin secret. Never commit.
 .sentinel/
 runs/
+
+# Local broker audit log and its generated HMAC key (the container writes to /data/audit).
+/audit/

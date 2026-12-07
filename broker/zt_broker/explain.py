@@ -5,6 +5,8 @@ Two forms of the same verdict:
 - explanation(): the structured record for the audit log and the SOC.
 """
 
+from datetime import UTC, datetime
+
 from zt_broker.decision import Assessment, Verdict
 
 MAX_REASON = 200
@@ -59,4 +61,25 @@ def unscored(summary: str, rule: str, action: str | None, resource: str | None) 
         "action": action,
         "resource": resource,
         "remediation": None,
+    }
+
+
+def now() -> str:
+    """Timestamp for audit records: UTC, ISO 8601, milliseconds."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def system_record(tool: str, decision: str, reason: str, rule: str, extra: dict | None = None) -> dict:
+    """An audit record the broker writes about itself (startup, policy reload, integrity alert), with the same
+    required and explanation fields as a tool-call record. `extra` comes first, so it can never overwrite them.
+    decision: ALLOW for a normal event, BLOCK for a refused change, MONITOR for something the SOC must look at."""
+    return {
+        **(extra or {}),
+        "ts": now(),
+        "run_id": "",
+        "agent": "broker",
+        "tool": tool,
+        "decision": decision,
+        "reason": reason,
+        **unscored(reason, rule, None, None),
     }
