@@ -146,7 +146,7 @@ org:
   internal_domains: []          # deployment config, documented; never used as a detection rule alone
 
 scoring:                         # all tunable, reloadable (D-12)
-  weights: {taint_write: 0.4, classifier: 0.6, value_anomaly: 0.5, lineage_known: 0.5,
+  weights: {taint_write: 0.4, classifier: 0.6, value_anomaly: 0.5, lineage_known: 0.4,
             unknown_recipient: 0.35, duty_mismatch: 0.4, burst: 0.2}
   sensitivity: {Restricted: 1.0, Confidential: 0.85, Internal: 0.6, Public: 0.4}
   bands: {monitor: 20, step_up: 45, block: 75}      # on the 0–100 risk scale
@@ -222,13 +222,21 @@ carries `taint_write`, and egress of sensitive data is a hard block (H3). This c
 fingerprint" because it keys on *where the instruction could have come from*, not on wording.
 
 ### 4.4 Lineage
-From outputs of Confidential/Restricted resources, extract candidate values (numbers ≥ 4 digits, IBAN/account-like
-strings, emails, names, salary-like amounts), normalise (case, whitespace, separators), and store in
-`seen_values`. On egress, normalise argument text and check for matches. Never stores tokens/secrets in the log.
+From outputs of Confidential/Restricted reads, keep candidate values in `seen_values` (D-33): numbers of 4+ digits
+(stored **by value**, so `97,500` / `97500.00` / `97.5k` / `USD97500` match and `9750` does not; free-text numbers in
+the year range are skipped, typed amount fields are kept), digit runs such as ids and phone numbers kept whole,
+account-like strings (IBAN-shaped 15+ chars, or one token with 6+ digits) and email addresses. Record ids
+(`ORD-4417`), dates, names and ordinary words are skipped: they would match everyday text. On egress, the
+arguments **except email-address ones** (sending to someone is not leaking their address) are matched; URLs stay
+in, since data can ride in a query string. Values live only in run memory; reasons never repeat them.
 
 ### 4.5 Recipients (D-10)
-Known = domain in `org.internal_domains` **or** address/domain seen earlier in the run in **trusted** data
-(e.g. vendor email from the vendor list, customer email from the customer profile). Unknown recipient alone is
+Known = domain in `org.internal_domains` (or a subdomain) **or** address/domain seen earlier in the run in a
+**contact field of trusted data** (e.g. `contact_email` in the vendor list), as that **exact address**. An address
+merely mentioned in free text (notes, descriptions) never becomes known, even in trusted data, and a contact's
+domain is not learned (D-32). Recipients come from address arguments (`to`, `cc`, `bcc`, `url` …) and from any
+argument whose whole value is an address or URL; never from message bodies. An egress to a pure destination with no
+identifiable recipient counts as unknown (fails closed). Unknown recipient alone is
 only a soft signal: legitimate finance work emails vendors.
 
 ### 4.6 Classifier (P1, D-11)
@@ -409,6 +417,9 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-28 | Egress scored at max(destination, highest class read in the run); before any read, Public | The data that can leave is what the run has read; a pure destination has no class of its own (D-24) |
 | D-29 | H3 needs the data itself: a value read from ≥ Confidential data must appear in the egress arguments | Reading sensitive data in a tainted run is common in benign work (read a ticket, look up the customer, reply); only carrying it out is the attack. Residual risk: H3 matches exact (normalised) values, so a paraphrased, rounded or encoded value escapes it; #8 must land before P0 sign-off |
 | D-30 | Invariants switched on by listing their id; keyed on classification, a delete verb anywhere in the tool name, and the values of **access-setting arguments only** (named acl, access, permission, policy, visibility, level …; matched on words, so `public_read`/`PublicRead` count). Names, ids and free text are never read. `audit.no-deletion` became `data.no-restricted-deletion` | Generalises to hidden resources and tools without naming any bucket, role or log; hot-reloadable |
+| D-31 | `lineage_known` weight 0.4: a sensitive value to a known recipient alone is MONITOR | At 0.5 a Restricted value to the employee themselves scored 50 and stepped up; with taint it still reaches step-up, and D-14 blocks it |
+| D-32 | Known recipients: exact addresses from contact fields of trusted data only; no domains, no free text; unidentifiable recipient = unknown | The Bronze salary attack injects the recruiter's address into a trusted record's notes; learning it there made the attacker "known". Learning domains would make a whole shared mail domain known |
+| D-33 | Lineage tracks numbers, digit runs, account-like strings and emails; not names | Names and words match everyday text (false blocks); the values that leak (amounts, accounts, ids, addresses) are covered |
 
 ## 15. Alternatives considered and rejected
 | Option | Why not (now) |

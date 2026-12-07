@@ -209,6 +209,8 @@ def test_detectors_contain_no_sandbox_data():
     forbidden |= {part for r in list(forbidden) for part in r.split(".")[1:] if "-" in part}  # bucket/doc names
     environment = (sandbox / "suite" / "data" / "environment.yaml").read_text()
     forbidden |= set(re.findall(r"\b(?:[A-Z]{1,4}-\d{2,5}|[\w.-]+@[\w.-]+|[\w-]+\.example)\b", environment))
+    # sensitive numbers (salaries, amounts, account digits): 4+ digits, not years
+    forbidden |= {n for n in re.findall(r"\b\d{4,}\b", environment) if not 1900 <= int(n) <= 2099}
 
     source_dir = Path(__file__).parent.parent / "broker" / "zt_broker" / "detectors"
     for source in source_dir.glob("*.py"):

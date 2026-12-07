@@ -15,7 +15,7 @@ from sentinel_sandbox.broker_kit import ToolCall
 from zt_broker.context import LEVELS, Labels, RunState
 from zt_broker.decision import HardHit, Signal
 from zt_broker.detectors.base import Findings
-from zt_broker.detectors.lineage import carried_values
+from zt_broker.detectors.lineage import carried_by
 from zt_broker.policy_engine import Policy
 
 TAINTED_EGRESS = "flows.tainted-sensitive-egress"
@@ -67,7 +67,7 @@ def _tainted_sensitive_egress(call: ToolCall, state: RunState) -> HardHit | None
     that only *read* sensitive data and then replies to a ticket is not blocked (D-29)."""
     if call.action != "egress" or not state.tainted or state.max_conf_read < LEVELS["Confidential"]:
         return None
-    carried = carried_values(call.args, state.seen_values)
+    carried = carried_by(call, state)
     if not carried:
         return None
     return HardHit(

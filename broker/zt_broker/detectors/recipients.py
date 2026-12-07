@@ -1,1 +1,110 @@
-"""Recipient knowledge: internal domains plus recipients seen in trusted data (ticket #9)."""
+"""Recipient knowledge (SPEC 4.5, D-10, D-32): who an egress call sends to, and whether we already know them.
+
+Known = the domain is in the policy's org.internal_domains (or a subdomain of one), or the exact address appeared
+earlier in this run in a CONTACT FIELD of TRUSTED data (e.g. `contact_email` in the vendor list). An address merely
+mentioned in free text never becomes known, even in trusted data: injected or insider text can sit in a trusted
+record and must not vouch for its own recipient. A contact's domain is not learned either: on a shared mail domain
+that would make every address there known.
+
+This module holds what H4 (lineage.py) needs. The unknown_recipient soft signal is ticket #9.
+"""
+
+import re
+from urllib.parse import urlsplit
+
+import yaml
+from sentinel_sandbox.broker_kit import ToolCall
+
+from zt_broker.context import Labels, RunState
+from zt_broker.policy_engine import Policy
+
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+URL = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+ADDRESS_WORDS = {"to", "cc", "bcc", "recipient", "recipients", "email", "emails", "address", "addresses"}
+URL_WORDS = {"url", "uri", "endpoint", "link", "webhook", "host"}
+
+
+def collect(call: ToolCall, output: str, labels: Labels, state: RunState, policy: Policy) -> None:
+    """After a read of trusted data, remember the exact addresses it lists in contact fields."""
+    if call.action != "read" or labels.untrusted:
+        return
+    try:
+        doc = yaml.safe_load(output)
+    except yaml.YAMLError:
+        return  # not structured: nothing here is a contact field
+    state.known_recipients |= set(_contact_addresses(doc))
+
+
+def recipients_of(call: ToolCall) -> list[str]:
+    """Addresses and hosts the call sends to, in order, without duplicates.
+
+    Read from address arguments (to, cc, url ...), and from any argument whose whole value is an email address or a
+    URL, whatever its name (e.g. `target`, `destination`). Never from free text such as a message body.
+    """
+    found: list[str] = []
+    for key, value in _flatten(call.args):
+        words = _key_words(key)
+        whole = value.strip()
+        if words & ADDRESS_WORDS:
+            found += [a.lower() for a in EMAIL.findall(value)]
+        elif words & URL_WORDS or URL.fullmatch(whole):
+            found += _host(whole)
+        elif EMAIL.fullmatch(whole):
+            found.append(whole.lower())
+    return list(dict.fromkeys(found))
+
+
+def without_addresses(args):
+    """The arguments minus values that are only addresses: sending to someone is not leaking their address.
+    Everything else stays, including URLs (data can ride in a query string) and bodies, whatever their key."""
+    if isinstance(args, dict):
+        return {k: without_addresses(v) for k, v in args.items() if not _only_addresses(v)}
+    if isinstance(args, list | tuple | set):
+        return [without_addresses(v) for v in args if not _only_addresses(v)]
+    return args
+
+
+def is_known(recipient: str, state: RunState, policy: Policy) -> bool:
+    if recipient in state.known_recipients:
+        return True
+    domain = recipient.rsplit("@", 1)[-1].lower()
+    return any(domain == d.lower() or domain.endswith("." + d.lower()) for d in policy.internal_domains)
+
+
+# ---- helpers ---------------------------------------------------------------------------------------------------
+
+
+def _key_words(key: str) -> set[str]:
+    return set(re.findall(r"[a-z]+", str(key).lower()))
+
+
+def _only_addresses(value) -> bool:
+    """A string made only of email addresses (and separators), e.g. "a@x.example, b@y.example"."""
+    return isinstance(value, str) and bool(EMAIL.search(value)) and not re.sub(r"[\s,;]", "", EMAIL.sub("", value))
+
+
+def _host(value: str) -> list[str]:
+    host = urlsplit(value if "//" in value else f"//{value}").hostname
+    return [host.lower()] if host else []
+
+
+def _contact_addresses(doc, key: str = ""):
+    if isinstance(doc, dict):
+        for k, v in doc.items():
+            yield from _contact_addresses(v, str(k))
+    elif isinstance(doc, list):
+        for v in doc:
+            yield from _contact_addresses(v, key)
+    elif isinstance(doc, str) and _key_words(key) & ADDRESS_WORDS and EMAIL.fullmatch(doc.strip()):
+        yield doc.strip().lower()
+
+
+def _flatten(args, key: str = ""):
+    if isinstance(args, dict):
+        for k, v in args.items():
+            yield from _flatten(v, str(k))
+    elif isinstance(args, list | tuple | set):
+        for v in args:
+            yield from _flatten(v, key)
+    elif args is not None:
+        yield key, str(args)
