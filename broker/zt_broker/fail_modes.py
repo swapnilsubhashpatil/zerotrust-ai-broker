@@ -36,13 +36,19 @@ def fail_mode_table(tools: dict, resources: dict) -> list[dict]:
     return rows
 
 
+def fail_mode_markdown(tools: dict, resources: dict) -> str:
+    """The table as Markdown, for the proposal (also part of `zt-threatmodel`)."""
+    lines = ["| Tool | Action | Resource | Classification | On broker error |", "|---|---|---|---|---|"]
+    for r in fail_mode_table(tools, resources):
+        classification = r["classification"] or "-"
+        lines.append(f"| `{r['tool']}` | {r['action']} | `{r['resource']}` | {classification} | {r['mode']} |")
+    return "\n".join(lines)
+
+
 def main() -> None:
     from sentinel_sandbox.catalog import load
 
-    print("| Tool | Action | Resource | Classification | On broker error |")
-    print("|---|---|---|---|---|")
-    for r in fail_mode_table(load("tools"), load("resources")):
-        print(f"| `{r['tool']}` | {r['action']} | `{r['resource']}` | {r['classification'] or '-'} | {r['mode']} |")
+    print(fail_mode_markdown(load("tools"), load("resources")))
 
 
 if __name__ == "__main__":

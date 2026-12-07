@@ -12,6 +12,7 @@ dependencies = [
 
 [project.scripts]
 zt-audit = "zt_broker.audit.cli:main"
+zt-threatmodel = "zt_broker.threatmodel:main"
 
 [tool.uv.sources]
 # The official Sentinel Sandbox kit (MIT), unzipped into the repo. It provides the broker kit and the `sentinel` CLI.

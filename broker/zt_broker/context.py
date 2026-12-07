@@ -43,7 +43,11 @@ class Labels:
 
 def labels_for(resource: str) -> Labels:
     """Labels for a resource id as the kit resolved it (call.resource), e.g. "crm.accounts"."""
-    catalogue = load("resources")
+    return labels_from(resource, load("resources"))
+
+
+def labels_from(resource: str, catalogue: dict) -> Labels:
+    """labels_for() on a given resources.yaml document (the threat model uses it on the catalogue it was given)."""
     is_egress = resource in (catalogue.get("egress") or {})
     entry = (catalogue.get("resources") or {}).get(resource)
     if entry is not None:
