@@ -10,7 +10,6 @@ approved STEP_UP. So the decision returned here is exactly what happens to the c
 """
 
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 
 from sentinel_sandbox.broker_kit import Decision, Inspection, ToolCall
@@ -78,7 +77,7 @@ class Engine:
         written: a failure while explaining is noted in the record, never allowed to lose it."""
         unverified = "claimed_agent" in event  # the kit adds this only when it refused the identity (H1)
         record = {
-            "ts": _now(),
+            "ts": explain.now(),
             "run_id": call.run_id,
             "agent": call.agent,
             "tool": call.tool,
@@ -136,27 +135,12 @@ class Engine:
         return fields
 
     def _policy_event(self, event: dict) -> None:
-        """A policy reload as an audit record. It carries the contract's required fields (so `sentinel audit test`
-        accepts the log) and the same explanation fields as a tool call. decision is ALLOW when the new policy was
-        applied and BLOCK when the edit was refused and the old policy kept."""
+        """A policy reload as an audit record: ALLOW when the new policy was applied, BLOCK when the edit was
+        refused and the old policy kept."""
         applied = event["status"] == "applied"
         if applied:
             reason = f"policy v{event['new_version']} applied"
         else:
             reason = f"policy edit rejected, v{event['old_version']} kept: {event['error']}"
-        self.sink(
-            {
-                **event,  # first, so it can never overwrite the required fields below
-                "ts": _now(),
-                "run_id": "",
-                "agent": "broker",
-                "tool": "_policy_reload",
-                "decision": "ALLOW" if applied else "BLOCK",
-                "reason": reason,
-                **explain.unscored(reason, "spec.policy-reload", None, None),
-            }
-        )
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="milliseconds")
+        decision = "ALLOW" if applied else "BLOCK"
+        self.sink(explain.system_record("_policy_reload", decision, reason, "spec.policy-reload", event))

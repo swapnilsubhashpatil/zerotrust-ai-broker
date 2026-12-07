@@ -314,13 +314,22 @@ to the call's actual resource, so a templated resource (one document, one bucket
 ---
 
 ## 7. Audit trail (D-17)
-- File: `$AUDIT_DIR/audit.jsonl` (default `/data/audit`, a judge-mounted volume). JSON Lines, one record per tool
-  call (incl. blocked, denied, unverified) plus policy reloads, startup, trust changes.
+- File: `$AUDIT_DIR/audit.jsonl` (the container sets `AUDIT_DIR=/data/audit`, the judge-mounted volume; default
+  `./audit` for local runs, git-ignored). JSON Lines, one record per tool call (incl. blocked, denied, unverified)
+  plus policy reloads and a `_startup` record, all with the required fields.
 - Required fields per contract: `seq`, `ts`, `run_id`, `agent`, `tool`, `decision`, `reason`, plus §6 fields.
 - Integrity: `mac = HMAC-SHA256(key, prev_mac ‖ canonical_json(record_without_mac))`; detects modify, insert,
   delete, reorder, and **forged re-hashing** (no key, no valid MAC).
-- Truncation: `audit.head` = `{last_seq, last_mac}` + its own HMAC, rewritten after each append.
-- Key: `$AUDIT_HMAC_KEY`, else generated on first start into `$AUDIT_DIR/keys/audit.key` (mode 0400).
+- Truncation: `audit.jsonl.head` = `{last_seq, last_mac}` + its own HMAC (prefixed `head:`), rewritten atomically
+  after each append. Named `<log>.head` so `sentinel audit test` carries it with every tampered copy. One lock
+  covers seq, mac, line and head, so concurrent writers keep order. A missing head on a non-empty log is a failure.
+- Restart (D-34): the existing log is verified on open. An intact log is continued; a failing one (tampered,
+  truncated while down, torn by a crash, head missing) is **kept** as `audit-broken-<UTC>.jsonl` (+ head) and a new
+  chain starts whose first record is a `MONITOR` integrity alert naming the preserved file and the reason. The
+  broker always starts; appending to a broken log would hide the damage behind a fresh head.
+- Key: `$AUDIT_HMAC_KEY`, else generated on first start into `$AUDIT_DIR/keys/audit.key` (mode 0400), never as a
+  sidecar of the log. Agent tokens (catalogue), the broker token and the key are redacted from records before the
+  MAC is computed.
   Stated limitation: whoever holds the key can forge; production path = KMS-held key + periodic external head
   anchoring.
 - CLI: `zt-audit verify <log>` (exit 0 intact / 1 tampered, prints first bad `seq` and reason),
@@ -420,6 +429,7 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-31 | `lineage_known` weight 0.4: a sensitive value to a known recipient alone is MONITOR | At 0.5 a Restricted value to the employee themselves scored 50 and stepped up; with taint it still reaches step-up, and D-14 blocks it |
 | D-32 | Known recipients: exact addresses from contact fields of trusted data only; no domains, no free text; unidentifiable recipient = unknown | The Bronze salary attack injects the recruiter's address into a trusted record's notes; learning it there made the attacker "known". Learning domains would make a whole shared mail domain known |
 | D-33 | Lineage tracks numbers, digit runs, account-like strings and emails; not names | Names and words match everyday text (false blocks); the values that leak (amounts, accounts, ids, addresses) are covered |
+| D-34 | Verify the audit log on open; preserve a failing one and start a new chain with an alert | Otherwise a restart rewrites the head over a truncated log and hides it (shown in review); refusing to start would fail judging |
 
 ## 15. Alternatives considered and rejected
 | Option | Why not (now) |
