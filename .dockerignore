@@ -1,0 +1,18 @@
+# Whitelist: only what the image needs. Secrets and local output stay out wherever they sit in the tree:
+# .sentinel/ (the broker token and the runner's admin secret), a local audit log and its HMAC key, .env, runs/.
+# (Not "**/audit": that would also drop broker/zt_broker/audit/, the audit code.)
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!broker/
+!policies/
+!sandbox/sentinel-sandbox/
+**/.sentinel
+**/audit.jsonl*
+**/keys/audit.key
+**/.env
+**/runs
+**/.venv
+**/__pycache__
+**/*.pyc

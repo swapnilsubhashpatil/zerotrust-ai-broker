@@ -47,6 +47,40 @@ uv run sentinel audit test audit/audit.jsonl --verify 'uv run zt-audit verify {l
 `sentinel tools` writes `.sentinel/` (broker token and the runner's admin secret). It is git-ignored; never commit
 it, and the broker must never read `admin.secret` (see [RULES.md](docs/RULES.md)).
 
+## Container (judging)
+
+One command reproduces the judging setup offline (needs Docker):
+
+```bash
+scripts/container_test.sh   # STARTUP / OFFLINE / BRONZE / AUDIT / SECRETS, each PASS or FAIL; runs/container/<ts>/
+```
+
+Running the image yourself:
+
+```bash
+docker build -t zt-broker .
+docker run --rm -p 8200:8200 --cpus=4 --memory=8g \
+  -e SENTINEL_BROKER_TOKEN=<broker token> \
+  -e SENTINEL_UPSTREAM_URL=http://<tool server>:8100/mcp \
+  -e SENTINEL_APPROVER_URL=http://<tool server>:8102/approve \
+  -e SENTINEL_CATALOG_DIR=/catalog -v <catalog dir>:/catalog:ro \
+  -v <audit dir>:/data/audit \
+  zt-broker
+```
+
+- Serves MCP on `0.0.0.0:8200/mcp`; configuration only from the variables above (optionally `AUDIT_HMAC_KEY`).
+- **Audit log:** `/data/audit/audit.jsonl` and `audit.jsonl.head`. Without `AUDIT_HMAC_KEY` the key is generated on
+  first start into `/data/audit/keys/audit.key`. Verify with
+  `docker run --rm -v <audit dir>:/data/audit zt-broker uv run --no-sync zt-audit verify /data/audit/audit.jsonl`.
+- **Key and log together:** whoever holds the volume holds the key and could rewrite the log. If the key must not
+  travel with the log, set `AUDIT_HMAC_KEY` from a secret store (SPEC 7 limitation).
+- Defaults `SENTINEL_UPSTREAM_URL` / `SENTINEL_APPROVER_URL` point at `host.docker.internal` (tool server on the
+  host). Docker Desktop resolves it; on Linux add `--add-host=host.docker.internal:host-gateway`, or set the URLs.
+- Needs no internet at run time. `scripts/container_test.sh` runs it on an `--internal` Docker network (no route
+  out) rather than `--network none`: the kit waits for the tool server before serving, so the tool server must stay
+  reachable (D-35). Its startup time is measured with the tool server already up; a tool server that starts later
+  adds up to 60 s of waiting inside the kit.
+
 ## Credits
 Built with AI-assisted coding (Claude Code). Sentinel Sandbox is built on AgentDojo (MIT, ETH Zurich).
 
