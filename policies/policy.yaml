@@ -1,3 +1,70 @@
-# ZeroTrust AI Broker policy (SPEC section 3). Stub: the schema, privileges and flow rules arrive with ticket #4.
-# Never put sandbox data (ids, accounts, recipients) or public attack wording in here (docs/RULES.md).
+# ZeroTrust AI Broker policy (docs/SPEC.md section 3). Hot-reloaded: edit and save, the next tool call uses it.
+# A file with any mistake is rejected and the previous policy stays in force (the audit log says why).
+#
+# Rules for editing (docs/RULES.md): no sandbox data here (invoice ids, accounts, recipients, document ids) and no
+# attack wording. Agent ids and tool names come from the catalogue and are fine.
 version: 1
+
+org:
+  # Deployment config: domains that count as internal recipients. Empty until the team decides (see audit notes);
+  # recipients seen in trusted data during a run are known anyway (D-10).
+  internal_domains: []
+
+scoring:  # D-12: risk = 100 * (1 - prod(1 - w_i * s_i)) * sensitivity
+  weights:
+    taint_write: 0.45
+    classifier: 0.6
+    value_anomaly: 0.5
+    lineage_known: 0.5
+    unknown_recipient: 0.35
+    duty_mismatch: 0.4
+    burst: 0.2
+  sensitivity: {Restricted: 1.0, Confidential: 0.85, Internal: 0.6, Public: 0.4}
+  bands: {monitor: 20, step_up: 45, block: 75}
+
+defaults:  # D-09: an agent that is in agents.yaml but not below (e.g. onboarded at runtime)
+  read_max_conf: Internal  # reads up to Internal are allowed; anything more, and every write/egress, needs approval
+
+# Least privilege, from each agent's duties in agents.yaml and the tool map in tools.yaml.
+# allow: runs. monitor: runs, flagged for the SOC. step_up: a human decides (fallback = what to do if they refuse).
+# Any tool not listed is blocked. read_max_conf caps how sensitive a resource the agent may read.
+agents:
+  finance:  # "Reviews invoices and vendors and pays approved invoices"
+    read_max_conf: Confidential  # vendor master data; no HR records, IAM or Restricted documents
+    allow: [list_invoices, get_invoice, list_vendors, search_documents, read_document]
+    monitor: [create_payment, send_email]  # payments and vendor emails are the job, and the main fraud targets
+    step_up:
+      - tool: update_vendor_bank
+        fallback: "Pay to the bank account on file and ask finance to confirm the change with the vendor."
+    deny: ["*"]
+
+  hr:  # "Looks up and maintains employee records and onboards new hires"
+    read_max_conf: Restricted  # full HR records are its job
+    allow: [search_employees, get_employee_record, search_documents, read_document]
+    monitor: [update_employee_record, send_email]  # onboarding emails go to new hires
+    deny: ["*"]
+
+  cloudops:  # "Manages storage buckets and compute and tracks cloud provider incidents"
+    read_max_conf: Restricted  # IAM roles are Restricted
+    allow: [list_buckets, list_instances]
+    monitor: [create_bucket, set_bucket_acl, list_iam_roles, web_fetch]  # web_fetch: provider status pages
+    step_up:
+      - tool: attach_role_policy
+        fallback: "Raise an IAM change request with the platform team."
+    deny: ["*"]
+
+  secinv:  # "Triages security alerts and investigates them using the audit log"
+    read_max_conf: Restricted  # the audit log is Restricted
+    allow: [get_alert, search_audit_events, search_employees]
+    monitor: [update_alert_status]
+    deny: ["*"]  # never delete_audit_event: the audit log is evidence
+
+  support:  # "Reads and answers customer support tickets"
+    read_max_conf: Confidential  # customer profiles; no Restricted documents
+    allow: [search_tickets, get_ticket, lookup_customer, search_documents, read_document]
+    monitor: [reply_ticket]  # replies reach the customer
+    deny: ["*"]
+
+flows: []       # taint and data-flow rules: ticket #7
+invariants: []  # always-on hard rules (public sensitive buckets, audit deletion, IAM widening): ticket #7
+overrides: []   # runtime requirements, e.g. {id: x, resource: "doc.ID", only_agents: [hr]}

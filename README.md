@@ -41,5 +41,6 @@ Open-source tools we use directly:
 - [Sentinel Sandbox](sandbox/sentinel-sandbox/) (MIT, Zscaler): broker kit, tool server and scoring harness; it brings
   in the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (MIT) and AgentDojo
 - [uv](https://github.com/astral-sh/uv) and `uv_build` (MIT / Apache-2.0): packaging and environments
+- [PyYAML](https://pyyaml.org) (MIT): reading the policy file
 - [pytest](https://pytest.org) (MIT): tests
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
