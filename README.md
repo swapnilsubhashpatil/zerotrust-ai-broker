@@ -5,6 +5,8 @@ Open-source inline MCP security broker for the Techfest 2026-27 (IIT Bombay × Z
 See the [Product Requirements Document](docs/PRD.md) and the [problem statement](docs/Zscaler_ZeroTrust_AI_Problem_Statement.pdf).
 
 ## Repo layout
+- `docs/SPEC.md`: **the agreed spec, single source of truth** (decisions log, rejected alternatives)
+- `docs/TICKETS.md`: work breakdown linked to GitHub Issues
 - `docs/PRD.md`: product requirements
 - `docs/DESIGN.md`: high-level design (architecture, components, decision logic, team split)
 - `docs/DOMAIN.md`: domain primer on agentic AI security (threats, defences, what it means for us)
