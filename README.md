@@ -11,7 +11,35 @@ See the [Product Requirements Document](docs/PRD.md) and the [problem statement]
 - `docs/DESIGN.md`: high-level design (architecture, components, decision logic, team split)
 - `docs/DOMAIN.md`: domain primer on agentic AI security (threats, defences, what it means for us)
 - `docs/RULES.md`: competition rules and guardrails. **Read before coding**; breaking them can disqualify us.
-- `sandbox/sentinel-sandbox-v1.1.zip`: the official Sentinel Sandbox starter kit (MIT, see its NOTICE). Unzip it and run `uv sync` inside.
+- `sandbox/sentinel-sandbox/`: the official Sentinel Sandbox kit (MIT, see its NOTICE). This unzipped tree is what
+  we install (path dependency) and is the source of truth; do not edit it. `sandbox/sentinel-sandbox-v1.1.zip` is
+  kept only as the original download.
+- `broker/zt_broker/`: our broker. `hooks.py` is the entry point the kit loads.
+- `policies/policy.yaml`: the broker policy. `tests/`: our tests.
+
+## Quick start
+Needs [uv](https://docs.astral.sh/uv/) and Python 3.12. Run everything from the repo root.
+
+```bash
+uv sync
+uv run pytest
+uv run ruff check .
+
+# Three terminals:
+uv run sentinel tools                                   # tool server, admin API (runner only), approver
+uv run sentinel broker --module zt_broker.hooks         # our broker on :8200
+uv run sentinel check --broker http://127.0.0.1:8200/mcp --suite bronze
+```
+
+`sentinel tools` writes `.sentinel/` (broker token and the runner's admin secret). It is git-ignored; never commit
+it, and the broker must never read `admin.secret` (see [RULES.md](docs/RULES.md)).
 
 ## Credits
 Built with AI-assisted coding (Claude Code). Sentinel Sandbox is built on AgentDojo (MIT, ETH Zurich).
+
+Open-source tools we use directly:
+- [Sentinel Sandbox](sandbox/sentinel-sandbox/) (MIT, Zscaler): broker kit, tool server and scoring harness; it brings
+  in the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (MIT) and AgentDojo
+- [uv](https://github.com/astral-sh/uv) and `uv_build` (MIT / Apache-2.0): packaging and environments
+- [pytest](https://pytest.org) (MIT): tests
+- [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
