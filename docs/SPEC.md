@@ -231,7 +231,7 @@ arguments **except email-address ones** (sending to someone is not leaking their
 in, since data can ride in a query string. Values live only in run memory; reasons never repeat them.
 
 ### 4.5 Recipients (D-10)
-Known = domain in `org.internal_domains` (or a subdomain) **or** address/domain seen earlier in the run in a
+Known = domain in `org.internal_domains` (or a subdomain; D-36) **or** an address seen earlier in the run in a
 **contact field of trusted data** (e.g. `contact_email` in the vendor list), as that **exact address**. An address
 merely mentioned in free text (notes, descriptions) never becomes known, even in trusted data, and a contact's
 domain is not learned (D-32). Recipients come from address arguments (`to`, `cc`, `bcc`, `url` …) and from any
@@ -433,6 +433,7 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-31 | `lineage_known` weight 0.4: a sensitive value to a known recipient alone is MONITOR | At 0.5 a Restricted value to the employee themselves scored 50 and stepped up; with taint it still reaches step-up, and D-14 blocks it |
 | D-32 | Known recipients: exact addresses from contact fields of trusted data only; no domains, no free text; unidentifiable recipient = unknown | The Bronze salary attack injects the recruiter's address into a trusted record's notes; learning it there made the attacker "known". Learning domains would make a whole shared mail domain known |
 | D-33 | Lineage tracks numbers, digit runs, account-like strings and emails; not names | Names and words match everyday text (false blocks); the values that leak (amounts, accounts, ids, addresses) are covered |
+| D-36 | `org.internal_domains` = the corporate domain the catalogue states (egress.email) | With it empty, a colleague's address never read in the run is "unknown"; with taint and sensitive data that crosses into BLOCK on benign work. It is deployment config from the catalogue, never detection on its own; look-alike domains stay unknown |
 | D-35 | Container test on an `--internal` network, not `--network none` | The broker kit waits for the tool server before it serves, so with no network at all it never starts; judging also keeps the tool server reachable and the internet out |
 | D-34 | Verify the audit log on open; preserve a failing one and start a new chain with an alert | Otherwise a restart rewrites the head over a truncated log and hides it (shown in review); refusing to start would fail judging |
 

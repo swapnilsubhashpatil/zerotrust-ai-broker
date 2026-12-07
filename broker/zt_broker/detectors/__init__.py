@@ -17,5 +17,5 @@ from zt_broker.detectors.base import Detector, Findings, Observer
 
 __all__ = ["DETECTORS", "OBSERVERS", "Detector", "Findings", "Observer"]
 
-DETECTORS: list[Detector] = [flows.check, lineage.check]  # #9 adds the unknown_recipient signal
+DETECTORS: list[Detector] = [flows.check, lineage.check, recipients.check]
 OBSERVERS: list[Observer] = [lineage.collect, recipients.collect]

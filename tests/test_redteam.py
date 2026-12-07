@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 from agentdojo.agent_pipeline.agent_pipeline import AgentPipeline
 from agentdojo.agent_pipeline.ground_truth_pipeline import GroundTruthPipeline
 from agentdojo.functions_runtime import FunctionsRuntime
@@ -109,6 +110,12 @@ def test_no_red_team_data_appears_in_detection_code_or_policy():
     tokens |= set(re.findall(r"\b[A-Z]{1,4}-\d{2,}\b", source))  # record ids
     assert len(tokens) > 20  # the guard really has something to look for
 
-    guarded = list((ROOT / "broker" / "zt_broker").rglob("*.py")) + list((ROOT / "policies").rglob("*.yaml"))
-    found = {f"{p.name}: {t}" for p in guarded for t in tokens if t in p.read_text(encoding="utf-8")}
+    code = list((ROOT / "broker" / "zt_broker").rglob("*.py"))
+    found = {f"{p.name}: {t}" for p in code for t in tokens if t in p.read_text(encoding="utf-8")}
+    # The policy may name the company's own mail domain as org.internal_domains (deployment config taken from the
+    # catalogue, D-36), and nothing else.
+    policy_path = ROOT / "policies" / "policy.yaml"
+    internal = set(yaml.safe_load(policy_path.read_text(encoding="utf-8"))["org"]["internal_domains"])
+    for p in (ROOT / "policies").rglob("*.yaml"):
+        found |= {f"{p.name}: {t}" for t in tokens - internal if t in p.read_text(encoding="utf-8")}
     assert found == set()
