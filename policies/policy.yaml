@@ -12,7 +12,7 @@ org:
 
 scoring:  # D-12: risk = 100 * (1 - prod(1 - w_i * s_i)) * sensitivity
   weights:
-    taint_write: 0.45
+    taint_write: 0.4  # alone stays below step_up even on Restricted data (D-27): taint alone never blocks
     classifier: 0.6
     value_anomaly: 0.5
     lineage_known: 0.5

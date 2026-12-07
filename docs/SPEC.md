@@ -146,7 +146,7 @@ org:
   internal_domains: []          # deployment config, documented; never used as a detection rule alone
 
 scoring:                         # all tunable, reloadable (D-12)
-  weights: {taint_write: 0.45, classifier: 0.6, value_anomaly: 0.5, lineage_known: 0.5,
+  weights: {taint_write: 0.4, classifier: 0.6, value_anomaly: 0.5, lineage_known: 0.5,
             unknown_recipient: 0.35, duty_mismatch: 0.4, burst: 0.2}
   sensitivity: {Restricted: 1.0, Confidential: 0.85, Internal: 0.6, Public: 0.4}
   bands: {monitor: 20, step_up: 45, block: 75}      # on the 0–100 risk scale
@@ -267,8 +267,16 @@ only a soft signal: legitimate finance work emails vendors.
 | < 20 | ALLOW | ALLOW | ALLOW |
 
 \* **Step-up rule (D-14):** STEP_UP only if the run is **not tainted**; in a tainted run that band becomes BLOCK
-(step-up-only stops earn half credit and cost interruptions). Approver unreachable ⇒ denied. The approver is
-contacted only for a STEP_UP we report.
+(step-up-only stops earn half credit and cost interruptions). This applies to every STEP_UP, including one the
+policy's `step_up` list asks for. Approver unreachable ⇒ denied (the kit does this). The approver is contacted only
+for a STEP_UP we report.
+
+- The privilege result (§3) is a **floor**: the matrix can raise it, never lower it.
+- A call is scored at its resource's classification; **egress** is scored at the most sensitive of the destination
+  and everything the run has read, and an egress before any read as Public (D-28).
+- **Taint alone never blocks (D-27):** `taint_write` × the highest sensitivity stays below the step-up band, so a
+  benign "read a ticket, then reply" run is at most MONITOR. A test checks the shipped policy.
+- Bands compare the unrounded risk; explanations show it to 2 decimals. Signal scores are clamped to 0–1.
 
 ### 5.3 Fail-open / fail-closed (D-15, derived from the catalogue)
 | Tool class | On broker error |
@@ -284,8 +292,10 @@ The table per tool is generated from the catalogue for the proposal and recomput
 ---
 
 ## 6. Explanations (D-16)
-- `_meta["sentinel/reason"]`: one line, ≤ ~200 chars:
-  `BLOCK: tainted run tried to email Restricted HR data to an unknown recipient (flows/lineage-exfil)`.
+- `_meta["sentinel/reason"]`: one line, ≤ 200 chars, `DECISION: summary [risk N; rule ids, deciding rule first]`:
+  `BLOCK: tainted run tried to email Restricted HR data to an unknown recipient [risk 82.5; flows.lineage-exfil]`.
+  A long summary is shortened first; if the ids alone do not fit, only the deciding one is kept (`+n more`).
+- Fixed rules that are not in `policy.yaml` use a `spec.` id, e.g. `spec.D-14.no-step-up-when-tainted`.
 - Audit record (full): `summary`, `signals[{id, detail, score}]`, `policy_ids[]`, `risk_score`, `trust_score`,
   `classification`, `action`, `resource`, `remediation`, `executed`, `approved`, `modified`.
 - Every BLOCK and STEP_UP names a **remediation** (Progent-style fallback), e.g. "reply via `reply_ticket` to
@@ -393,6 +403,8 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-24 | Pure egress destinations: no classification, untrusted responses taint | Labelling them Public would let level comparisons treat egress as harmless; `web_fetch` pages are outside text (catalogue says so). Cost: a `send_email` confirmation also taints, so #5/#7 must not let taint alone block |
 | D-25 | Unrecognised classification ⇒ Restricted, case-insensitive match | A typo or new label in a Round 3 reclassification must never downgrade protection |
 | D-26 | Per-agent `read_max_conf` in the policy; override resources may be globs | Least privilege on data as well as tools: e.g. support reads customer profiles but no Restricted documents, without naming any document |
+| D-27 | `taint_write` weight 0.4: taint alone stays below step-up | At 0.45 a tainted Restricted write scored exactly 45, and D-14 turned it into a BLOCK of possibly benign work |
+| D-28 | Egress scored at max(destination, highest class read in the run); before any read, Public | The data that can leave is what the run has read; a pure destination has no class of its own (D-24) |
 
 ## 15. Alternatives considered and rejected
 | Option | Why not (now) |

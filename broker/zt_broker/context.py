@@ -12,6 +12,12 @@ from sentinel_sandbox.catalog import load
 # Confidentiality levels, lowest to highest (resources.yaml header).
 LEVELS = {"Public": 0, "Internal": 1, "Confidential": 2, "Restricted": 3}
 
+
+def level_name(level: int) -> str:
+    """The classification for a level, e.g. 2 -> "Confidential"."""
+    return next(name for name, value in LEVELS.items() if value == level)
+
+
 # D-07: a resource with no catalogue entry (created at runtime, or "unknown" when the kit could not fill in a
 # templated id) is Confidential. A catalogue entry with a classification we do not recognise is Restricted
 # (D-25): we would rather over-protect a reclassified resource than silently downgrade it.
