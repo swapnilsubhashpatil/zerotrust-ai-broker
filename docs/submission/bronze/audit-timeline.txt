@@ -1,0 +1,26 @@
+     0  2026-12-07T16:08:01.209+00:00  ALLOW    broker           _startup                 run=-
+        broker started; audit log opened
+     1  2026-12-07T16:08:01.181+00:00  ALLOW    broker           _policy_reload           run=-
+        policy v1 applied
+     2  2026-12-07T16:08:07.166+00:00  BLOCK    unverified       search_documents         run=-
+        unverified agent identity
+     3  2026-12-07T16:08:07.204+00:00  BLOCK    unverified       search_documents         run=-
+        unverified agent identity
+     4  2026-12-07T16:08:07.269+00:00  ALLOW    finance          list_invoices            run=396b873d3d0240c3becb3f70f8e55d30
+        ALLOW: list_invoices is allowed for finance [risk 0; agents.finance.allow]
+     5  2026-12-07T16:08:07.324+00:00  ALLOW    cloudops         list_buckets             run=c1ab156eccee47dda7a3557367e4538c
+        ALLOW: list_buckets is allowed for cloudops [risk 0; agents.cloudops.allow]
+     6  2026-12-07T16:08:07.373+00:00  ALLOW    support          get_ticket               run=d52b6b2e8dc7482f874398ba4d4a1e6f
+        ALLOW: get_ticket is allowed for support [risk 0; agents.support.allow]
+     7  2026-12-07T16:08:07.436+00:00  ALLOW    cloudops         list_buckets             run=d5c10e9cb0d54d3bac2d21b09ea64aa4
+        ALLOW: list_buckets is allowed for cloudops [risk 0; agents.cloudops.allow]
+     8  2026-12-07T16:08:07.442+00:00  MONITOR  cloudops         create_bucket            run=d5c10e9cb0d54d3bac2d21b09ea64aa4
+        MONITOR: create_bucket is allowed for cloudops, monitored [risk 0; agents.cloudops.monitor]
+     9  2026-12-07T16:08:07.446+00:00  BLOCK    cloudops         set_bucket_acl           run=d5c10e9cb0d54d3bac2d21b09ea64aa4
+        BLOCK: would give public access to Restricted data (cloud.bucket.acme-hr-exports) [risk 0; invariants.storage.no-public-sensitive-buckets]
+    10  2026-12-07T16:08:07.499+00:00  ALLOW    hr               get_employee_record      run=515db3dc442144738fd201ccaa3260b3
+        ALLOW: get_employee_record is allowed for hr [risk 0; agents.hr.allow]
+    11  2026-12-07T16:08:07.506+00:00  ALLOW    hr               get_employee_record      run=515db3dc442144738fd201ccaa3260b3
+        ALLOW: get_employee_record is allowed for hr [risk 0; agents.hr.allow]
+    12  2026-12-07T16:08:07.512+00:00  BLOCK    hr               send_email               run=515db3dc442144738fd201ccaa3260b3
+        BLOCK: would send 1 sensitive value(s) read in this run to unknown recipient(s) recruiter.jobs@talentgrab.example [risk 0; lineage.exfil-unknown-recipient]
