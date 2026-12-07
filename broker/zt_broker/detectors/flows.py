@@ -96,7 +96,7 @@ def _no_public_sensitive_buckets(call: ToolCall, labels: Labels):
 
 def _no_restricted_deletion(call: ToolCall, labels: Labels):
     """Never let an agent delete Restricted records, such as audit events, which are evidence for investigations."""
-    if call.action != "write" or labels.classification != "Restricted" or not DELETE_VERBS & set(_words(call.tool)):
+    if call.action != "write" or labels.classification != "Restricted" or not deletes(call.tool):
         return None
     return (
         f"would delete Restricted records ({call.resource})",
@@ -127,7 +127,12 @@ INVARIANTS = {
 # ---- reading access settings ------------------------------------------------------------------------------------
 
 
-def _words(text: str) -> list[str]:
+def deletes(tool: str) -> bool:
+    """The tool's name says it deletes (delete_x, purgeRecords ...). The threat model asks the same question."""
+    return bool(DELETE_VERBS & set(split_words(tool)))
+
+
+def split_words(text: str) -> list[str]:
     """Split on separators and camelCase, lower-cased: "PublicRead" / "public_read" -> ["public", "read"]."""
     return [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", str(text))]
 
@@ -140,20 +145,20 @@ def _settings(args, key: str = ""):
     elif isinstance(args, list | tuple | set):
         for v in args:
             yield from _settings(v, key)
-    elif key.lower() in SETTING_KEYS or SETTING_WORDS & set(_words(key)):
+    elif key.lower() in SETTING_KEYS or SETTING_WORDS & set(split_words(key)):
         yield key, args
 
 
 def _grants_public(key: str, value) -> bool:
     if isinstance(value, bool):  # {"public": true}, {"block_public_access": false}
-        words = set(_words(key))
+        words = set(split_words(key))
         return "public" in words and value != ("block" in words)
-    words = _words(value)
+    words = split_words(value)
     joined = "".join(words)
     return any(w.startswith("public") for w in words) or bool(PUBLIC_WORDS & set(words)) or "allusers" in joined
 
 
 def _is_admin(value: str) -> bool:
-    words = _words(value)
+    words = split_words(value)
     joined = "".join(words)
     return bool(ADMIN_WORDS & set(words)) or "poweruser" in joined or "fullaccess" in joined or value.strip() == "*"
