@@ -332,7 +332,9 @@ to the call's actual resource, so a templated resource (one document, one bucket
   MAC is computed.
   Stated limitation: whoever holds the key can forge; production path = KMS-held key + periodic external head
   anchoring.
-- CLI: `zt-audit verify <log>` (exit 0 intact / 1 tampered, prints first bad `seq` and reason),
+- CLI: `zt-audit verify <log>` (exit 0 intact / 1 tampered, prints first bad `seq` and reason; 2 when it cannot
+  check: no log or no key. The key comes from `$AUDIT_HMAC_KEY` or `$AUDIT_DIR/keys/audit.key`, never from next to
+  the log),
   `zt-audit export --format ecs` (NDJSON), `zt-audit view` (readable timeline). Never logs tokens.
 - Must pass `sentinel audit test … --runs …` with `AUDIT: PASS` and truncation detected.
 

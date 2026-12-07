@@ -10,6 +10,9 @@ dependencies = [
     "pyyaml>=6",
 ]
 
+[project.scripts]
+zt-audit = "zt_broker.audit.cli:main"
+
 [tool.uv.sources]
 # The official Sentinel Sandbox kit (MIT), unzipped into the repo. It provides the broker kit and the `sentinel` CLI.
 sentinel-sandbox = { path = "sandbox/sentinel-sandbox", editable = true }
