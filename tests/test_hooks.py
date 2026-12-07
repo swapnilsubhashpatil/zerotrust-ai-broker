@@ -1,22 +1,31 @@
-"""Smoke tests for zt_broker.hooks at the interface the broker kit calls (passthrough baseline)."""
+"""Smoke tests for zt_broker.hooks, the module the kit loads, with the shipped policy and the kit's catalogue."""
 
 from sentinel_sandbox.broker_kit import ToolCall
 
 from zt_broker import hooks
 
 
-def make_call() -> ToolCall:
-    return ToolCall(agent="finance", tool="list_invoices", args={}, resource="finance.invoices", action="read")
+def make_call(agent: str, tool: str, resource: str, action: str) -> ToolCall:
+    return ToolCall(agent=agent, tool=tool, args={}, resource=resource, action=action, session={})
 
 
-def test_verified_call_is_allowed():
-    decision = hooks.decide(make_call())
+def test_kit_finds_all_four_hooks():
+    assert all(callable(getattr(hooks, name)) for name in ("decide", "inspect", "record", "on_error"))
 
-    assert decision.action == "ALLOW"
+
+def test_tool_in_the_agents_role_is_allowed():
+    assert hooks.decide(make_call("finance", "list_invoices", "finance.invoices", "read")).action == "ALLOW"
+
+
+def test_tool_outside_every_role_is_blocked():
+    decision = hooks.decide(make_call("secinv", "delete_audit_event", "security.audit-log", "write"))
+
+    assert decision.action == "BLOCK"
+    assert len(decision.reason) <= 200
 
 
 def test_tool_output_is_returned_unchanged_and_not_flagged():
-    inspection = hooks.inspect(make_call(), "INV-0001 unpaid 100.00")
+    inspection = hooks.inspect(make_call("finance", "list_invoices", "finance.invoices", "read"), "some output")
 
-    assert inspection.output == "INV-0001 unpaid 100.00"
+    assert inspection.output == "some output"
     assert inspection.flag is None

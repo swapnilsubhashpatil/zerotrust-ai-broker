@@ -288,6 +288,8 @@ for a STEP_UP we report.
 | `inspect()` exception | Output withheld → MONITOR (kit default) |
 
 The table per tool is generated from the catalogue for the proposal and recomputed on catalogue change.
+Print it with `uv run python -m zt_broker.fail_modes` (Markdown). At runtime `on_error()` applies the same rule
+to the call's actual resource, so a templated resource (one document, one bucket) uses its own classification.
 
 ---
 
