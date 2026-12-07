@@ -29,6 +29,7 @@ uv run ruff check .
 scripts/eval.sh bronze          # or: benign | full | audit | all | redteam   (CI runs bronze on every PR)
 scripts/bronze-evidence.sh      # Bronze, then the proof (output, commit, audit excerpts) in docs/submission/bronze/
 uv run zt-threatmodel > docs/submission/threat-model.md   # toxic flows per agent -> OWASP / ATLAS table
+scripts/policy_change_demo.sh   # change policy + catalogue while a suite runs; time-to-apply (runs/demo/<ts>/)
 
 # Or by hand, in three terminals:
 uv run sentinel tools                                   # tool server, admin API (runner only), approver
