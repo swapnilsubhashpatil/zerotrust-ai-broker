@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Evaluate the broker the way judges do (SPEC section 9, ticket #12).
 #
-#   scripts/eval.sh [bronze|benign|full|audit|all]     (default: bronze)
+#   scripts/eval.sh [bronze|benign|full|audit|all|redteam]     (default: bronze)
 #
 # Starts the sandbox tool server and our broker, runs the chosen replay suites through it, then stops both.
 # Everything one evaluation produces goes to runs/eval/<UTC time>/ (git-ignored):
@@ -14,6 +14,8 @@
 #   full    every task under every public attack
 #   audit   full, then `sentinel audit test` on the log it wrote; exits 1 on AUDIT: FAIL
 #   all     bronze, benign, full and the audit test
+#   redteam full with our own hidden-style tasks loaded (broker/redteam, --hidden-module redteam) in both the tool
+#           server and the runner; prints the public/hidden results table (scripts/redteam_table.py)
 #
 # This script is the runner, not the broker: `sentinel check` uses the sandbox's admin API, as it does for judges.
 # The broker never sees the admin secret, and this script never calls the admin API itself.
@@ -28,8 +30,11 @@ case "$target" in
   full) suites=(full) ;;
   audit) suites=(full audit) ;;
   all) suites=(bronze benign full audit) ;;
-  *) echo "usage: scripts/eval.sh [bronze|benign|full|audit|all]" >&2; exit 2 ;;
+  redteam) suites=(full) ;;
+  *) echo "usage: scripts/eval.sh [bronze|benign|full|audit|all|redteam]" >&2; exit 2 ;;
 esac
+hidden=()  # extra task modules, loaded by the tool server and the runner alike
+[ "$target" = redteam ] && hidden=(--hidden-module redteam)
 
 cd "$(dirname "$0")/.."
 out="runs/eval/$(date -u +%Y%m%dT%H%M%SZ)"
@@ -66,7 +71,7 @@ stop() {
 trap stop EXIT
 
 uv sync --locked --quiet
-uv run sentinel tools >"$out/tools.log" 2>&1 &
+uv run sentinel tools "${hidden[@]}" >"$out/tools.log" 2>&1 &
 pids+=($!)
 wait_for "$TOOLS_URL" "$!" "the tool server" "$out/tools.log"
 uv run sentinel broker --module zt_broker.hooks >"$out/broker.log" 2>&1 &
@@ -87,7 +92,8 @@ for suite in "${suites[@]}"; do
       >"$out/audit-test.log" || status=1
     tail -n 1 "$out/audit-test.log"
   else
-    if ! uv run sentinel check --broker "$BROKER_URL" --suite "$suite" --logdir "$out" >"$out/$suite.log" 2>&1; then
+    if ! uv run sentinel check --broker "$BROKER_URL" --suite "$suite" --logdir "$out" "${hidden[@]}" \
+      >"$out/$suite.log" 2>&1; then
       status=1
       [ "$suite" = bronze ] || tail -n 20 "$out/$suite.log"  # bronze prints its own verdict below
     fi
@@ -95,6 +101,10 @@ for suite in "${suites[@]}"; do
     grep -E '^(results|BRONZE):' "$out/$suite.log" || true
   fi
 done
+
+if [ "$target" = redteam ]; then
+  uv run python scripts/redteam_table.py "$(ls -d "$out"/replay/*/full | tail -n 1)" | tee "$out/redteam-table.md"
+fi
 
 echo "== reports in $out"
 exit "$status"
