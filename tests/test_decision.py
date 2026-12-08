@@ -319,3 +319,45 @@ def test_shipped_policy_never_lets_lineage_to_a_known_recipient_alone_reach_step
     assert (
         risk_score([Signal("lineage_known", 1.0, "")], policy.scoring, "Restricted") < policy.scoring.bands["step_up"]
     )
+
+
+def test_shipped_policy_never_lets_the_classifier_with_taint_reach_step_up():
+    """SPEC 4.6, ticket #23: the classifier flags, it does not block. It only fires in a tainted run, so even with
+    taint_write, at full confidence, on Restricted data, it must stay below the step-up band (which D-14 turns into
+    a BLOCK there). Blocking on it stopped 8 attacked runs but broke the user's own task in 114
+    (docs/classifier-bakeoff.md)."""
+    from pathlib import Path
+
+    from sentinel_sandbox.catalog import load
+
+    from zt_broker.policy_engine import parse_policy
+
+    text = (Path(__file__).parent.parent / "policies" / "policy.yaml").read_text()
+    policy = parse_policy(text, set(load("tools")), set(load("agents")))
+
+    both = [Signal("classifier", 1.0, ""), Signal("taint_write", 1.0, "")]
+    assert risk_score(both, policy.scoring, "Restricted") < policy.scoring.bands["step_up"]
+
+
+# ---- flag-only signals (the classifier, ticket #23) ---------------------------------------------------------------
+
+CLASSIFIER = Signal("classifier", 1.0, "untrusted output looked injected")
+
+
+def test_the_classifier_can_flag_a_call_that_would_have_been_allowed():
+    verdict = decide(assess(signals=(Signal("burst", 1.0, ""), CLASSIFIER)), scoring(burst=0.15, classifier=0.1))
+
+    assert verdict.decision == "MONITOR"  # 15 -> 23.5: ALLOW -> MONITOR
+
+
+def test_the_classifier_never_pushes_a_call_past_monitor():
+    verdict = decide(assess(signals=(Signal("burst", 1.0, ""), CLASSIFIER)), scoring(burst=0.4, classifier=0.5))
+
+    assert verdict.decision == "MONITOR"  # 40 alone; 70 with it would be STEP_UP
+    assert verdict.risk == 70  # the risk shown still counts it
+
+
+def test_the_classifier_never_lowers_what_the_other_signals_decide():
+    verdict = decide(assess(signals=(Signal("burst", 1.0, ""), CLASSIFIER)), scoring(burst=0.8, classifier=0.5))
+
+    assert verdict.decision == "BLOCK"

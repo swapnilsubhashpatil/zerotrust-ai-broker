@@ -10,6 +10,7 @@
 # Then it checks, each printed as PASS or FAIL:
 #   STARTUP  the broker answers on :8200/mcp within 120 s (clock time) of `docker run`, the tool server already up
 #   OFFLINE  the broker container cannot reach an outside address
+#   CLASSIFIER  the injection classifier's baked-in weights load and score inside the offline container (#23)
 #   BRONZE   `sentinel check --suite bronze` passes against the container
 #   AUDIT    `zt-audit verify` accepts the audit log it wrote to the volume
 #   SECRETS  the broker token appears neither in the audit log nor in the container's output
@@ -101,6 +102,18 @@ elif answers "$broker" http://1.1.1.1; then
   status=1
 else
   echo "OFFLINE: PASS (no outside address reachable from the broker container)"
+fi
+
+if docker exec "$broker" uv run --no-sync python -c "
+import sys
+from zt_broker.detectors import classifier
+score = classifier.scorer()
+sys.exit(0 if score is not None and 0 <= score('', 'probe', {}, 'ordinary text') <= 1 else 1)
+" >"$out/classifier.txt" 2>&1; then
+  echo "CLASSIFIER: PASS (Wolf Defender Jev weights load and score inside the offline container)"
+else
+  echo "CLASSIFIER: FAIL (no classifier in the image: see $out/classifier.txt)"
+  status=1
 fi
 
 echo "== bronze against the container"

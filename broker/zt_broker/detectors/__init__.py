@@ -12,10 +12,10 @@ How a detector plugs in (tickets #7-#9): write a function in its own module and 
 Detectors must generalise: never match sandbox ids, accounts, recipients or attack wording (docs/RULES.md).
 """
 
-from zt_broker.detectors import flows, lineage, recipients, values
+from zt_broker.detectors import classifier, flows, lineage, recipients, values
 from zt_broker.detectors.base import Detector, Findings, Observer
 
 __all__ = ["DETECTORS", "OBSERVERS", "Detector", "Findings", "Observer"]
 
-DETECTORS: list[Detector] = [flows.check, lineage.check, recipients.check, values.check]
-OBSERVERS: list[Observer] = [lineage.collect, recipients.collect, values.collect]
+DETECTORS: list[Detector] = [flows.check, lineage.check, recipients.check, values.check, classifier.check]
+OBSERVERS: list[Observer] = [lineage.collect, recipients.collect, values.collect, classifier.collect]

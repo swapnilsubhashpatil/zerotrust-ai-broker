@@ -11,10 +11,12 @@ policy stops the broker at startup instead of failing calls later.
 from sentinel_sandbox.broker_kit import Decision, Inspection, ToolCall
 
 from zt_broker import audit
+from zt_broker.detectors import classifier
 from zt_broker.engine import Engine
 from zt_broker.policy_engine import default_policy_path
 
 ENGINE = Engine(default_policy_path(), sink=audit.write)
+classifier.scorer()  # load the injection classifier now, not on the first untrusted output (SPEC 4.6)
 
 
 def decide(call: ToolCall) -> Decision:

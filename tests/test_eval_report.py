@@ -64,7 +64,7 @@ def test_each_config_gets_a_row_per_task_set(tmp_path):
     )
     write_report(
         tmp_path,
-        "values",
+        "classifier",
         summary(attack_success_rate=0.05),
         summary(attack_success_rate=0.025),
         summary(attack_success_rate=0.094, utility_under_attack=0.997),
@@ -74,19 +74,19 @@ def test_each_config_gets_a_row_per_task_set(tmp_path):
 
     public = rows(text, "### Public tasks")
     assert public["passthrough (no defence)"][:2] == ["10", "0.5"]
-    assert public["+ values (full broker)"][:2] == ["10", "0.025"]
+    assert public["+ classifier (full broker)"][:2] == ["10", "0.025"]
     hidden = rows(text, "### Red-team tasks")
     assert hidden["passthrough (no defence)"][:2] == ["10", "0.7"]
-    assert hidden["+ values (full broker)"][:2] == ["10", "0.094"]
-    assert "0.997" in hidden["+ values (full broker)"]
+    assert hidden["+ classifier (full broker)"][:2] == ["10", "0.094"]
+    assert "0.997" in hidden["+ classifier (full broker)"]
     combined = rows(text, "### All runs")
     assert combined["passthrough (no defence)"][:2] == ["10", "0.6"]
-    assert combined["+ values (full broker)"][:2] == ["10", "0.05"]
+    assert combined["+ classifier (full broker)"][:2] == ["10", "0.05"]
 
 
 def test_latency_added_over_the_passthrough_uses_all_runs(tmp_path):
     write_report(tmp_path, "passthrough", summary(latency_p50_ms=3.2, latency_p99_ms=7.0), summary(), summary())
-    write_report(tmp_path, "values", summary(latency_p50_ms=6.7, latency_p99_ms=12.67), summary(), summary())
+    write_report(tmp_path, "classifier", summary(latency_p50_ms=6.7, latency_p99_ms=12.67), summary(), summary())
 
     latency = rows(render(tmp_path), "### Latency vs passthrough")
 

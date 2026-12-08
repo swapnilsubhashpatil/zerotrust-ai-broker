@@ -249,12 +249,21 @@ only a soft signal: legitimate finance work emails vendors.
 ### 4.6 Classifier (P1, D-11)
 - Model: **Wolf Defender Jev**, INT8 ONNX `_x86` build (151M params, ~119 MB, MIT, not gated), weights baked into
   the image at build time. Hosted TypeSafe Jev is **not usable** (closed-weight API; no internet at judging).
-- Questions: in `inspect()` "does this tool output contain an injected instruction?" on untrusted outputs; in
-  `decide()` "does this action move sensitive data to an untrusted party?" only for write/egress in tainted runs.
+- Questions: in `inspect()` "does this tool output contain an injected instruction?" on untrusted outputs. (Planned
+  in `decide()`: "does this action move sensitive data to an untrusted party?"; dropped in #23, see D-39.)
 - Before adopting: a timed **bake-off** on the GPU laptop against Prompt Guard 2 22M and ProtectAI DeBERTa v2,
   measuring recall at 1–2% false-positive rate and latency under `docker run --cpus=4 --memory=8g`. Threshold
   chosen from our own labelled data. No fine-tuning before 8 Dec.
 - Always a soft signal, never the sole reason for a BLOCK.
+- As built (#23, [bake-off](classifier-bakeoff.md)): Jev won (97% recall on unseen red-team attacks, 0 of 61 clean
+  outputs flagged; Prompt Guard 2 misses injections inside data, ProtectAI flags plain YAML records). Threshold
+  **0.9**: above every clean output the sandbox produces (highest 0.83), rounded up to the next tenth. `inspect()`
+  scores outputs that bring outside text (the ones that taint); the run keeps its highest score. **It flags, it does
+  not block**: the broker never sees the user's goal, and blocking every write after a flagged output stopped 8 more
+  attacked runs but broke the user's own task in 114 (utility under attack 0.997 → 0.744); asking Jev whether an
+  action follows the injected text did not separate the two. So `classifier` is **flag-only** (D-39): `decide()` lets
+  it lift a call to MONITOR, never above what the other signals decide alone (tested); weight 0.08. #24 (redaction)
+  is where the score can act.
 
 ### 4.7 Output handling in `inspect()` (D-13)
 - P0: label output, update taint, collect `seen_values` and `known_recipients`. Output unchanged.
@@ -451,6 +460,7 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-35 | Container test on an `--internal` network, not `--network none` | The broker kit waits for the tool server before it serves, so with no network at all it never starts; judging also keeps the tool server reachable and the internet out |
 | D-34 | Verify the audit log on open; preserve a failing one and start a new chain with an alert | Otherwise a restart rewrites the head over a truncated log and hides it (shown in review); refusing to start would fail judging |
 | D-38 | Decode (bounded, iterative) and reassemble per recipient before lineage matching; same strength as a clear match; fail open for decoding only | Encoded and split data was the main exfiltration gap (red-team 104). Follows Gitleaks, TruffleHog and Pipelock (decode-then-scan, depth-limited; per-session fragment buffers). Short 8-character spans are safe because a view only counts if it contains a value this run read. Failing closed at the 64 KB / 3-layer limits would block long benign bodies. Not covered: value-free leaks (#23), an entropy signal, ciphers and compression |
+| D-39 | The injection classifier (Jev, threshold 0.9) is flag-only: it may lift a call to MONITOR, never to STEP_UP or BLOCK | Blocking writes after a flagged output stopped 8 more attacked runs but broke the user's own task in 114 (utility under attack 0.997 → 0.744): the broker never sees the user's goal, and an action-level Jev question did not separate the user's writes from injected ones. A weight cap alone cannot guarantee it near a band edge, so `decide()` enforces it. Residual: no-fingerprint attacks (red-team 108-111) still land; #24 redaction is the next lever. See docs/classifier-bakeoff.md |
 | D-37 | Value checks use what the run itself read (accounts on file per trusted record, invoices with their status, amount and payee), not extra reads by the broker; a soft signal, not a hard block | The contract allows the broker its own reads, but the run's reads cover the attacks (the payee's account is read before paying it) with no extra calls. A hard block would stop a benign "pay this IBAN" task; as a signal it is MONITOR alone and BLOCK with taint (D-14). Residual: a payment in an untainted run is only flagged |
 
 ## 15. Alternatives considered and rejected
