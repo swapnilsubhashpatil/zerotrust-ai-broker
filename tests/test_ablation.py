@@ -10,7 +10,7 @@ import pytest
 
 from zt_broker import detectors
 from zt_broker.ablation import STAGES, engine_for
-from zt_broker.detectors import flows, lineage, recipients
+from zt_broker.detectors import flows, lineage, recipients, values
 
 POLICY = Path(__file__).parent.parent / "policies" / "policy.yaml"
 
@@ -39,17 +39,23 @@ def test_lineage_adds_value_tracking_with_the_contacts_it_judges_recipients_by()
     assert list(engine.observers) == [lineage.collect, recipients.collect]
 
 
-def test_last_stage_is_the_production_broker():
+def test_recipients_adds_the_unknown_recipient_signal():
     engine = build("recipients")
     assert list(engine.detectors) == [flows.check, lineage.check, recipients.check]
     assert list(engine.observers) == [lineage.collect, recipients.collect]
+
+
+def test_last_stage_is_the_production_broker():
+    engine = build("values")
+    assert list(engine.detectors) == [flows.check, lineage.check, recipients.check, values.check]
+    assert list(engine.observers) == [lineage.collect, recipients.collect, values.collect]
     # ... and stays so: a detector added to the shipped broker must get its own ablation stage
     assert list(engine.detectors) == list(detectors.DETECTORS)
     assert list(engine.observers) == list(detectors.OBSERVERS)
 
 
 def test_stages_are_cumulative_in_report_order():
-    assert list(STAGES) == ["policy", "flows", "lineage", "recipients"]
+    assert list(STAGES) == ["policy", "flows", "lineage", "recipients", "values"]
 
 
 def test_unknown_stage_fails_loudly():
