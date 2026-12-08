@@ -26,10 +26,11 @@ uv run pytest
 uv run ruff check .
 
 # One command: starts the tool server and the broker, runs the replay suites, saves reports in runs/eval/<ts>/
-scripts/eval.sh bronze          # or: benign | full | audit | all | redteam   (CI runs bronze on every PR)
+scripts/eval.sh bronze          # or: benign | full | audit | all | redteam | report   (CI runs bronze on every PR)
 scripts/bronze-evidence.sh      # Bronze, then the proof (output, commit, audit excerpts) in docs/submission/bronze/
 uv run zt-threatmodel > docs/submission/threat-model.md   # toxic flows per agent -> OWASP / ATLAS table
 scripts/policy_change_demo.sh   # change policy + catalogue while a suite runs; time-to-apply (runs/demo/<ts>/)
+scripts/eval.sh report          # passthrough + ablation stages with the red team: docs/submission/security-evaluation.md
 
 # Or by hand, in three terminals:
 uv run sentinel tools                                   # tool server, admin API (runner only), approver
@@ -91,5 +92,7 @@ Open-source tools we use directly:
 - [PyYAML](https://pyyaml.org) (MIT): reading the policy file
 - [pytest](https://pytest.org) (MIT): tests
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
+- [Python-Markdown](https://github.com/Python-Markdown/markdown) (BSD-3-Clause) and headless Chrome/Edge: rendering the
+  submission PDFs (`scripts/md_to_pdf.py`; not a broker dependency)
 - GitHub Actions: [checkout](https://github.com/actions/checkout), [setup-uv](https://github.com/astral-sh/setup-uv)
   and [upload-artifact](https://github.com/actions/upload-artifact) (MIT): CI
