@@ -31,6 +31,8 @@ scripts/bronze-evidence.sh      # Bronze, then the proof (output, commit, audit 
 uv run zt-threatmodel > docs/submission/threat-model.md   # toxic flows per agent -> OWASP / ATLAS table
 scripts/policy_change_demo.sh   # change policy + catalogue while a suite runs; time-to-apply (runs/demo/<ts>/)
 scripts/eval.sh report          # passthrough + ablation stages with the red team: docs/submission/security-evaluation.md
+scripts/eval.sh live            # a real model as the agent (needs Ollama: ollama pull gemma4:e4b-it-q4_K_M);
+                                #   smoke x 2 against the passthrough, then ours. LIVE_MODEL / LIVE_REPEAT override
 uv run python scripts/architecture_diagram.py   # Excalidraw diagram -> docs/submission/architecture.{excalidraw,svg,png}
 
 # Or by hand, in three terminals:
@@ -86,6 +88,10 @@ docker run --rm -p 8200:8200 --cpus=4 --memory=8g \
 ## Credits
 Built with AI-assisted coding (Claude Code). Sentinel Sandbox is built on AgentDojo (MIT, ETH Zurich).
 
+Ideas we build on (no code taken): Microsoft's Spotlighting (Hines et al., 2024, "Defending Against Indirect Prompt
+Injection Attacks With Spotlighting") for the data markers around untrusted output; CaMeL, Meta LlamaFirewall /
+Prompt Guard and Pipelock, credited in [SPEC.md](docs/SPEC.md).
+
 Open-source tools we use directly:
 - [Sentinel Sandbox](sandbox/sentinel-sandbox/) (MIT, Zscaler): broker kit, tool server and scoring harness; it brings
   in the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (MIT) and AgentDojo
@@ -101,6 +107,8 @@ Open-source tools we use directly:
   Built with Llama; via the ungated ONNX export `gravitee-io/Llama-Prompt-Guard-2-22M-onnx`) and
   [ProtectAI DeBERTa v3 prompt-injection v2](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2)
   (Apache-2.0); AgentDojo's attack templates for the held-out test set
+- [Ollama](https://ollama.com) (MIT) with Google's Gemma 4 E4B (Apache-2.0), the sandbox's pinned live
+  model: only for live evaluation runs (`scripts/eval.sh live`), not part of the broker
 - [pytest](https://pytest.org) (MIT): tests
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
 - [Python-Markdown](https://github.com/Python-Markdown/markdown) (BSD-3-Clause) and headless Chrome/Edge: rendering the
