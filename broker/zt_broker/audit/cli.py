@@ -20,7 +20,7 @@ import os
 import sys
 from pathlib import Path
 
-from zt_broker.audit.chain import default_audit_dir, key_path, verify
+from zt_broker.audit.chain import check, default_audit_dir, key_path
 from zt_broker.decision import SEVERITY
 
 ECS_VERSION = "8.11.0"
@@ -60,25 +60,16 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _verify(log: Path, key_file: Path | None) -> int:
-    key = _find_key(key_file)
+    key = find_key(key_file)
     if key is None:
         print("zt-audit: no HMAC key found (use --key-file, $AUDIT_HMAC_KEY or $AUDIT_DIR)", file=sys.stderr)
         return 2
-    try:
-        verdict = verify(log, key)
-    except (OSError, ValueError) as e:  # e.g. bytes that are not UTF-8: the file was not written by the broker
-        print(f"TAMPERED: {log}: cannot be read as an audit log ({type(e).__name__})")
-        return 1
-    if verdict.ok:
-        head = "head checked" if verdict.head_checked else "no head"
-        print(f"OK: {log}: {verdict.records} records, chain intact, {head}")
-        return 0
-    where = f"first bad seq {verdict.first_bad_seq}" if verdict.first_bad_seq is not None else "head"
-    print(f"TAMPERED: {log}: {where}: {verdict.reason}")
-    return 1
+    intact, text = check(log, key)
+    print(f"{'OK' if intact else 'TAMPERED'}: {log}: {text}")
+    return 0 if intact else 1
 
 
-def _find_key(key_file: Path | None) -> bytes | None:
+def find_key(key_file: Path | None) -> bytes | None:
     if key_file is None and (env := os.environ.get("AUDIT_HMAC_KEY")):
         return env.encode()
     path = key_file or key_path(default_audit_dir())
@@ -89,7 +80,7 @@ def _find_key(key_file: Path | None) -> bytes | None:
 
 
 def _export(log: Path, out: Path | None) -> int:
-    lines = [json.dumps(_to_ecs(r)) for r in _records(log)]  # ASCII-only JSON: safe on any console or SIEM
+    lines = [json.dumps(_to_ecs(r)) for r in read_records(log)]  # ASCII-only JSON: safe on any console or SIEM
     text = "".join(line + "\n" for line in lines)
     if out is None:
         sys.stdout.write(text)
@@ -131,7 +122,7 @@ def _to_ecs(record: dict) -> dict:
 
 
 def _view(log: Path, decisions: list[str] | None) -> int:
-    for r in _records(log):
+    for r in read_records(log):
         if decisions and r.get("decision") not in decisions:
             continue
         print(
@@ -142,7 +133,7 @@ def _view(log: Path, decisions: list[str] | None) -> int:
     return 0
 
 
-def _records(log: Path):
+def read_records(log: Path):
     """Each record in the log; a line that is not a JSON object is reported on stderr and skipped."""
     with log.open(encoding="utf-8", errors="replace") as f:
         for line_no, line in enumerate(f, 1):

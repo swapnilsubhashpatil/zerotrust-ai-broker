@@ -1,0 +1,26 @@
+/* Small additions to Mantine's defaults for the SOC dashboard. */
+body { font-feature-settings: "cv11", "ss01"; }
+.ag-row { cursor: pointer; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #3f9e86; box-shadow: 0 0 0 0 rgba(63, 158, 134, 0.55);
+  animation: pulse 2s infinite; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(63, 158, 134, 0); } 100% { box-shadow: 0 0 0 0 rgba(63, 158, 134, 0); } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
+/* AG Grid (Quartz theme) in the page's dark greys, through its documented CSS variables. */
+.zt-grid {
+  --ag-browser-color-scheme: dark;
+  --ag-background-color: #1a1d23;
+  --ag-foreground-color: #d5d7dc;
+  --ag-text-color: #d5d7dc;
+  --ag-header-background-color: #15171c;
+  --ag-header-text-color: #b1b5bf;
+  --ag-border-color: #2c3039;
+  --ag-row-border-color: #22252d;
+  --ag-row-hover-color: #22252d;
+  --ag-selected-row-background-color: #2a2f3a;
+  --ag-odd-row-background-color: #1a1d23;
+  --ag-wrapper-border-color: #2c3039;
+  --ag-tooltip-background-color: #22252d;
+  --ag-font-family: inherit;
+  --ag-font-size: 13px;
+}
