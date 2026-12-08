@@ -2,7 +2,7 @@
 
     decide()   catalogue labels + run state -> privileges (H2) -> detectors (H3-H5, signals) -> decision -> reason
     inspect()  after the tool ran: update taint, let observers learn from the output; the output is unchanged (P0)
-    record()   every call's outcome, with its full explanation, to the audit sink
+    record()   every call's outcome, with its full explanation, to the audit sink; a block lowers the agent's trust
     on_error() a hook raised: fail open or closed from the catalogue (D-15)
 
 The kit has already verified the agent (H1), asks the approver for STEP_UP, and only forwards ALLOW, MONITOR and
@@ -21,6 +21,7 @@ from zt_broker.decision import Assessment, decide, sensitivity_for
 from zt_broker.detectors import Detector, Observer
 from zt_broker.fail_modes import fail_mode
 from zt_broker.policy_engine import PolicyStore, check_privilege
+from zt_broker.trust import TRUST_RULE, TrustChange, TrustLedger, apply_trust
 
 Sink = Callable[[dict], None]
 VERDICT_ATTR = "_zt_verdict"  # decide() leaves (verdict, assessment) on the call; record() reads it back
@@ -34,8 +35,10 @@ class Engine:
         sink: Sink,
         detectors: Sequence[Detector] = detector_registry.DETECTORS,
         observers: Sequence[Observer] = detector_registry.OBSERVERS,
+        trust: TrustLedger | None = None,
     ):
         self.sink = sink
+        self.trust = trust or TrustLedger()  # per agent, across runs (trust.py)
         self.detectors = detectors
         self.observers = observers
         self.policies = PolicyStore(policy_path, on_event=self._policy_event)  # fails loudly on a bad policy
@@ -59,7 +62,7 @@ class Engine:
             hard_hits=tuple(hard_hits),
             signals=tuple(signals),
         )
-        verdict = decide(assessment, policy.scoring)
+        verdict = apply_trust(decide(assessment, policy.scoring), self.trust.score(call.agent))
         setattr(call, VERDICT_ATTR, (verdict, assessment))
         return Decision(verdict.decision, explain.reason_line(verdict))
 
@@ -101,6 +104,12 @@ class Engine:
         # The audit contract expects tool outputs to be logged (fictional sandbox data). Tokens never appear here.
         record["output"] = str(event.get("output", ""))[:MAX_LOGGED_OUTPUT]
         self.sink(record)
+        # Only outcomes decide() scored change trust: not an unverified caller (anyone can claim a name), and not a
+        # fail-closed block after our own error (the agent did nothing wrong). Neither leaves a verdict on the call.
+        if getattr(call, VERDICT_ATTR, None) is not None:
+            change = self.trust.penalise(call.agent, event["decision"], event["executed"], event.get("approved"))
+            if change:
+                self._trust_event(change, call.run_id)
 
     def on_error(self, call: ToolCall, stage: str, exc: Exception) -> Decision:
         """D-15. The kit calls this only for decide() errors; inspect() errors are handled by the kit itself."""
@@ -133,6 +142,19 @@ class Engine:
             fields["summary"] = event["reason"]
             fields["policy_ids"] = ["spec.inspect-flag", *fields["policy_ids"]]
         return fields
+
+    def _trust_event(self, change: TrustChange, run_id: str) -> None:
+        """A trust change as an audit record (MONITOR: something for the SOC to look at). `agent` is always "broker"
+        on the broker's own records, so the agent whose trust changed is `subject_agent`."""
+        reason = f"{change.agent} trust {change.before} -> {change.after} after a {change.cause}"
+        extra = {
+            "subject_agent": change.agent,
+            "trust_before": change.before,
+            "trust_after": change.after,
+            "cause": change.cause,
+            "cause_run_id": run_id,
+        }
+        self.sink(explain.system_record("_trust_change", "MONITOR", reason, TRUST_RULE, extra))
 
     def _policy_event(self, event: dict) -> None:
         """A policy reload as an audit record: ALLOW when the new policy was applied, BLOCK when the edit was
