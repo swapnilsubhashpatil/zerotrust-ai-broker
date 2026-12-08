@@ -12,6 +12,11 @@ COPY pyproject.toml uv.lock README.md ./
 COPY sandbox/sentinel-sandbox ./sandbox/sentinel-sandbox
 RUN uv sync --frozen --no-dev --no-install-project
 
+# The injection classifier's weights (Wolf Defender Jev, MIT, ~139 MB), fetched here at a pinned revision so the
+# running container needs no internet (SPEC 4.6). huggingface-hub is used for this step only, not installed.
+COPY scripts/fetch_models.py ./scripts/
+RUN uv run --no-project --with huggingface-hub==2.6.0 python scripts/fetch_models.py --dest /app/models
+
 COPY broker ./broker
 COPY policies ./policies
 RUN uv sync --frozen --no-dev

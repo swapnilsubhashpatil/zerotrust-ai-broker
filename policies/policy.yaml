@@ -14,7 +14,7 @@ org:
 scoring:  # D-12: risk = 100 * (1 - prod(1 - w_i * s_i)) * sensitivity
   weights:
     taint_write: 0.4  # alone stays below step_up even on Restricted data (D-27): taint alone never blocks
-    classifier: 0.6
+    classifier: 0.08  # flags, never blocks: with taint_write still below step_up on Restricted data (SPEC 4.6, #23)
     value_anomaly: 0.5
     lineage_known: 0.4  # alone stays below step_up even on Restricted data (D-31): known recipients are flagged
     unknown_recipient: 0.35

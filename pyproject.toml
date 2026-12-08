@@ -8,6 +8,9 @@ requires-python = ">=3.12"
 dependencies = [
     "sentinel-sandbox",
     "pyyaml>=6",
+    "onnxruntime>=1.32.0",
+    "numpy>=2.5.5",
+    "tokenizers>=0.23.3",
 ]
 
 [project.scripts]
@@ -28,6 +31,7 @@ module-root = "broker"
 
 [dependency-groups]
 dev = [
+    "huggingface-hub>=2.6.0",
     "pytest>=9.2.0",
     "ruff>=0.17.3",
 ]

@@ -47,7 +47,7 @@ mkdir -p "$out"
 if [ "$target" = report ]; then
   source scripts/lib/stack.sh
   status=0
-  for config in passthrough policy flows lineage recipients values; do
+  for config in passthrough policy flows lineage recipients values classifier; do
     echo "== $config"
     mkdir -p "$out/$config"
     if [ "$config" = passthrough ]; then
