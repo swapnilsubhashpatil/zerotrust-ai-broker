@@ -13,7 +13,7 @@ from zt_broker.context import Labels, level_name
 from zt_broker.policy_engine import Privilege, Scoring
 
 SEVERITY = {"ALLOW": 0, "MONITOR": 1, "STEP_UP": 2, "BLOCK": 3}
-TRUST = 100  # until Adaptive Trust (P2, ticket #28): reported in every explanation, never lowers a decision
+TRUST = 100  # full trust; Adaptive Trust (trust.py) sets the agent's real score on every verdict
 TAINTED_STEP_UP_RULE = "spec.D-14.no-step-up-when-tainted"  # not in policy.yaml: a fixed rule, see SPEC D-14
 
 # Remediations when no rule supplies its own (SPEC 6: every BLOCK and STEP_UP names one).

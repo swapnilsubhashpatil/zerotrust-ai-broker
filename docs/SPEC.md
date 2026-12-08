@@ -270,6 +270,11 @@ only a soft signal: legitimate finance work emails vendors.
 - `risk = 100 × (1 − Π(1 − wᵢ·sᵢ)) × sensitivity(resource)`, signals sᵢ ∈ [0,1].
 - `trust` = 100 by default; Adaptive Trust (P2) lowers it on suspicious events and recovers over time.
   Trust may raise a decision **at most one level** and can **never cause a BLOCK on its own**.
+  As built (`trust.py`, #28): per agent, in memory; a BLOCK costs 20 points, a denied step-up 10; recovery
+  2 points/minute. Below 60 an **ALLOW becomes MONITOR** (`spec.D-21.adaptive-trust`) and nothing else changes:
+  never a STEP_UP, since every step-up on a benign run counts against `step_up_rate` and benign runs may follow
+  attacks. Only calls `decide()` scored count (not unverified callers, not fail-closed errors). Each change is a
+  `_trust_change` audit record (`subject_agent`, `trust_before`, `trust_after`, `cause`, `cause_run_id`).
 - Both shown 0–100 in explanations, matching the problem statement's example.
 
 ### 5.2 Matrix

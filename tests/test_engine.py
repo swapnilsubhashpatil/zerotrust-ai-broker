@@ -341,3 +341,62 @@ def test_reload_record_has_the_explanation_fields_and_its_required_fields_cannot
     assert (record["decision"], record["tool"]) == ("ALLOW", "_policy_reload")
     assert record["policy_ids"] == ["spec.policy-reload"]
     assert record["summary"] == record["reason"]
+
+
+# ---- adaptive trust (ticket #28) ---------------------------------------------------------------------------------
+
+
+def blocked(engine, agent="writer"):
+    """One call the policy blocks (drop_table is not in writer's privileges), recorded as the kit would."""
+    c = call("drop_table", "crm.vault", "write", agent=agent)
+    decision = engine.decide(c)
+    assert decision.action == "BLOCK"
+    engine.record(c, {"decision": "BLOCK", "reason": decision.reason, "executed": False, "output": ""})
+
+
+def test_a_block_lowers_trust_and_writes_a_trust_change_record(engine):
+    blocked(engine)
+
+    change = engine.records[-1]
+    assert change["tool"] == "_trust_change"
+    assert change["subject_agent"] == "writer"
+    assert change["trust_before"] == 100 and change["trust_after"] < 100
+    assert engine.records[-2]["tool"] == "drop_table"  # the call's own record comes first
+
+
+def test_low_trust_turns_allow_into_monitor_and_says_why(engine):
+    for _ in range(3):
+        blocked(engine)
+
+    decision = engine.decide(call("get_note", "crm.notes", "read"))
+
+    assert decision.action == "MONITOR"
+    assert "spec.D-21.adaptive-trust" in decision.reason
+
+
+def test_low_trust_never_raises_monitor_to_step_up(engine):
+    for _ in range(5):
+        blocked(engine)
+
+    assert engine.decide(call("post_note", "crm.notes", "write")).action == "MONITOR"
+
+
+def test_audit_record_reports_the_agents_trust(engine):
+    blocked(engine)
+    c = call("get_note", "crm.notes", "read")
+    decision = engine.decide(c)
+
+    engine.record(c, {"decision": decision.action, "reason": decision.reason, "executed": True, "output": ""})
+
+    assert engine.records[-1]["trust_score"] == engine.records[-2]["trust_after"] < 100
+
+
+def test_an_unverified_caller_cannot_lower_an_agents_trust(engine):
+    c = call("drop_table", "crm.vault", "write")
+    engine.record(
+        c,
+        {"decision": "BLOCK", "reason": "unverified", "executed": False, "claimed_agent": "writer", "output": ""},
+    )
+
+    assert engine.decide(call("get_note", "crm.notes", "read")).action == "ALLOW"
+    assert all(r["tool"] != "_trust_change" for r in engine.records)
