@@ -25,6 +25,7 @@ the broker cannot rewrite.
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import threading
@@ -34,6 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 GENESIS = "0" * 64
+logger = logging.getLogger(__name__)
 LOG_NAME = "audit.jsonl"
 REDACTED = "[REDACTED]"
 MIN_SECRET_LENGTH = 8  # shorter "secrets" would blank out ordinary words
@@ -102,8 +104,8 @@ class AuditChain:
             self._next_seq, self._prev_mac = self._next_seq + 1, stored["mac"]
             try:
                 self._write_head(stored["seq"], stored["mac"])
-            except OSError:
-                pass
+            except OSError as err:  # the log line is safe; verify reports the stale head until the next append
+                logger.warning("audit head not written after seq %s: %s", stored["seq"], err)
             return stored
 
     def _normalised(self, body: dict) -> dict:

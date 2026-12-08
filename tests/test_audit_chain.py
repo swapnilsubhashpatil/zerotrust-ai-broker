@@ -293,7 +293,7 @@ def test_a_deleted_head_is_detected(chain):
     assert "head" in result.reason
 
 
-def test_a_failed_head_write_never_duplicates_a_seq(chain, monkeypatch):
+def test_a_failed_head_write_never_duplicates_a_seq(chain, monkeypatch, caplog):
     written(chain, 2)
     real = chain._write_head
     calls = {"n": 0}
@@ -310,6 +310,7 @@ def test_a_failed_head_write_never_duplicates_a_seq(chain, monkeypatch):
 
     assert [json.loads(line)["seq"] for line in lines(chain.log_path)] == [0, 1, 2, 3]
     assert verify(chain.log_path, KEY).ok
+    assert "audit head not written after seq 2" in caplog.text  # the failure is reported, not silent
 
 
 def test_short_secrets_are_not_redacted_and_escaped_tokens_are(tmp_path):
