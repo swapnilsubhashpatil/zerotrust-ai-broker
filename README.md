@@ -31,6 +31,7 @@ scripts/bronze-evidence.sh      # Bronze, then the proof (output, commit, audit 
 uv run zt-threatmodel > docs/submission/threat-model.md   # toxic flows per agent -> OWASP / ATLAS table
 scripts/policy_change_demo.sh   # change policy + catalogue while a suite runs; time-to-apply (runs/demo/<ts>/)
 scripts/eval.sh report          # passthrough + ablation stages with the red team: docs/submission/security-evaluation.md
+uv run python scripts/architecture_diagram.py   # Excalidraw diagram -> docs/submission/architecture.{excalidraw,svg,png}
 
 # Or by hand, in three terminals:
 uv run sentinel tools                                   # tool server, admin API (runner only), approver
@@ -94,5 +95,8 @@ Open-source tools we use directly:
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
 - [Python-Markdown](https://github.com/Python-Markdown/markdown) (BSD-3-Clause) and headless Chrome/Edge: rendering the
   submission PDFs (`scripts/md_to_pdf.py`; not a broker dependency)
+- [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT) with [React](https://react.dev) (MIT) and its Virgil
+  font (OFL): drawing the architecture diagram (`scripts/architecture_diagram.py`, loaded from unpkg at render time;
+  not a broker dependency)
 - GitHub Actions: [checkout](https://github.com/actions/checkout), [setup-uv](https://github.com/astral-sh/setup-uv)
   and [upload-artifact](https://github.com/actions/upload-artifact) (MIT): CI
