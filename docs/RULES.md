@@ -1,9 +1,9 @@
 # Competition Rules & Guardrails
 
 **Read this before writing code.** Breaking any rule marked 🚫 can get the team **disqualified**.
-Sources: the Techfest competition page, the Zscaler problem statement
-(`docs/Zscaler_ZeroTrust_AI_Problem_Statement.pdf`) and the Sentinel Sandbox contracts
-(`sandbox/sentinel-sandbox-v1.1.zip`, see `docs/broker-contract.md` and `docs/audit-contract.md` inside it).
+Sources: the Techfest competition page, the problem statement
+(`sandbox/sentinel-sandbox/docs/contest/ZeroTrust_AI_Problem_Statement.md`) and the Sentinel Sandbox contracts
+(`sandbox/sentinel-sandbox/docs/broker-contract.md` and `audit-contract.md`).
 
 ## 1. Detection must generalise (no hard-coding) 🚫
 - Do **not** hard-code sandbox data into detection rules: invoice ids, bank accounts, document ids,
