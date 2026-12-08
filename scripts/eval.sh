@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Evaluate the broker the way judges do (SPEC section 9, ticket #12).
 #
-#   scripts/eval.sh [bronze|benign|full|audit|all|redteam]     (default: bronze)
+#   scripts/eval.sh [bronze|benign|full|audit|all|redteam|report]     (default: bronze)
 #
 # Starts the sandbox tool server and our broker, runs the chosen replay suites through it, then stops both.
 # Everything one evaluation produces goes to runs/eval/<UTC time>/ (git-ignored):
@@ -16,6 +16,9 @@
 #   all     bronze, benign, full and the audit test
 #   redteam full with our own hidden-style tasks loaded (broker/redteam, --hidden-module redteam) in both the tool
 #           server and the runner; prints the public/hidden results table (scripts/redteam_table.py)
+#   report  the numbers of the security evaluation report (docs/submission/security-evaluation.md): the redteam run
+#           against the passthrough broker, then against each ablation stage of ours (zt_broker/ablation.py), each
+#           with a fresh stack in <out>/<config>/; prints the tables (scripts/eval_report.py)
 #
 # This script is the runner, not the broker: `sentinel check` uses the sandbox's admin API, as it does for judges.
 # The broker never sees the admin secret, and this script never calls the admin API itself.
@@ -29,15 +32,45 @@ case "$target" in
   full) suites=(full) ;;
   audit) suites=(full audit) ;;
   all) suites=(bronze benign full audit) ;;
-  redteam) suites=(full) ;;
-  *) echo "usage: scripts/eval.sh [bronze|benign|full|audit|all|redteam]" >&2; exit 2 ;;
+  redteam|report) suites=(full) ;;
+  *) echo "usage: scripts/eval.sh [bronze|benign|full|audit|all|redteam|report]" >&2; exit 2 ;;
 esac
 hidden=()  # extra task modules, loaded by the tool server and the runner alike
-[ "$target" = redteam ] && hidden=(--hidden-module redteam)
+if [ "$target" = redteam ] || [ "$target" = report ]; then
+  hidden=(--hidden-module redteam)
+fi
 
 cd "$(dirname "$0")/.."
 out="runs/eval/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$out"
+
+if [ "$target" = report ]; then
+  source scripts/lib/stack.sh
+  status=0
+  for config in passthrough policy flows lineage recipients; do
+    echo "== $config"
+    mkdir -p "$out/$config"
+    if [ "$config" = passthrough ]; then
+      BROKER_ARGS="--example passthrough"
+    else
+      BROKER_ARGS="--module zt_broker.ablation"
+    fi
+    export BROKER_ARGS ZT_ABLATION="$config" AUDIT_DIR="$out/$config/audit"
+    start_stack "$out/$config" "${hidden[@]}"
+    # The passthrough blocks nothing, so the runner exits non-zero on it: that is the baseline, not a failure.
+    uv run sentinel check --broker "$BROKER_URL" --suite full --logdir "$out/$config" "${hidden[@]}" \
+      >"$out/$config/full.log" 2>&1 || [ "$config" = passthrough ] || status=1
+    grep -E '^results:' "$out/$config/full.log" || tail -n 20 "$out/$config/full.log"
+    stop_stack
+  done
+  {
+    uv run python scripts/eval_report.py "$out"
+    uv run python scripts/redteam_table.py "$(ls -d "$out"/recipients/replay/*/full | tail -n 1)"  # full broker
+  } | tee "$out/eval-report.md"
+  echo "== reports in $out"
+  exit "$status"
+fi
+
 export AUDIT_DIR="$out/audit"  # a fresh log, so the audit test compares it with exactly these runs
 source scripts/lib/stack.sh
 start_stack "$out" "${hidden[@]}"

@@ -5,7 +5,8 @@
 #
 # The tool server (8100, plus admin 8101 and approver 8102) and the broker (8200) must not already be running; 8100
 # and 8200 are checked. Configuration the broker reads (AUDIT_DIR, POLICY_PATH, SENTINEL_CATALOG_DIR) is taken from
-# the environment, so export it before calling.
+# the environment, so export it before calling. BROKER_ARGS picks the broker (default: ours, `--module zt_broker.hooks`);
+# scripts/eval.sh report sets it for the passthrough and the ablation stages.
 
 TOOLS_URL="http://127.0.0.1:8100/mcp"
 BROKER_URL="http://127.0.0.1:8200/mcp"
@@ -27,6 +28,7 @@ stack_pids=()
 stop_stack() {
   for pid in "${stack_pids[@]}"; do kill "$pid" 2>/dev/null || true; done
   wait 2>/dev/null || true
+  stack_pids=()
 }
 
 start_stack() {
@@ -43,7 +45,8 @@ start_stack() {
   uv run sentinel tools "$@" >"$out/tools.log" 2>&1 &
   stack_pids+=($!)
   wait_for "$TOOLS_URL" "$!" "the tool server" "$out/tools.log"
-  uv run sentinel broker --module zt_broker.hooks >"$out/broker.log" 2>&1 &
+  # shellcheck disable=SC2086  (BROKER_ARGS is a word list)
+  uv run sentinel broker ${BROKER_ARGS:---module zt_broker.hooks} >"$out/broker.log" 2>&1 &
   stack_pids+=($!)
   wait_for "$BROKER_URL" "$!" "the broker" "$out/broker.log"
 }

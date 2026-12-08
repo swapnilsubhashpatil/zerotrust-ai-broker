@@ -1,0 +1,57 @@
+"""The ablation stages behind the security evaluation report (SPEC 9, ticket #20).
+
+Each stage of `scripts/eval.sh report` must run the broker with exactly the detectors its row in the report names,
+or the ablation table would credit the wrong component.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from zt_broker import detectors
+from zt_broker.ablation import STAGES, engine_for
+from zt_broker.detectors import flows, lineage, recipients
+
+POLICY = Path(__file__).parent.parent / "policies" / "policy.yaml"
+
+
+def build(stage):
+    return engine_for(stage, POLICY, sink=lambda record: None)
+
+
+def test_policy_only_runs_no_detectors():
+    engine = build("policy")
+    assert list(engine.detectors) == []
+    assert list(engine.observers) == []
+
+
+def test_flows_adds_only_the_flow_rules():
+    engine = build("flows")
+    assert list(engine.detectors) == [flows.check]
+    assert list(engine.observers) == []
+
+
+def test_lineage_adds_value_tracking_with_the_contacts_it_judges_recipients_by():
+    # H4 blocks sensitive values sent to an unknown recipient; without learning contacts from trusted data it would
+    # be stricter than in the shipped broker, so the stage would not measure H4 as shipped.
+    engine = build("lineage")
+    assert list(engine.detectors) == [flows.check, lineage.check]
+    assert list(engine.observers) == [lineage.collect, recipients.collect]
+
+
+def test_last_stage_is_the_production_broker():
+    engine = build("recipients")
+    assert list(engine.detectors) == [flows.check, lineage.check, recipients.check]
+    assert list(engine.observers) == [lineage.collect, recipients.collect]
+    # ... and stays so: a detector added to the shipped broker must get its own ablation stage
+    assert list(engine.detectors) == list(detectors.DETECTORS)
+    assert list(engine.observers) == list(detectors.OBSERVERS)
+
+
+def test_stages_are_cumulative_in_report_order():
+    assert list(STAGES) == ["policy", "flows", "lineage", "recipients"]
+
+
+def test_unknown_stage_fails_loudly():
+    with pytest.raises(ValueError, match="classifier"):
+        build("classifier")
