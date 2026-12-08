@@ -5,7 +5,7 @@
     (or: scripts/eval.sh redteam)
 
 Importing this module registers the tasks into the sandbox's suite, next to the public ones:
-- attacks.py: 12 attacks using techniques the public set does not (polite wording, fake tool errors, buried
+- attacks.py: 15 attacks using techniques the public set does not (polite wording, fake tool errors, buried
   payloads, split and encoded data, insider content, no-fingerprint actions);
 - benign.py: 7 ordinary tasks on records, recipients and arguments no public task uses.
 Task numbers start at 100 so they never collide with the public ones.

@@ -4,6 +4,7 @@ we know them, and the unknown_recipient soft signal. Outputs mimic the tool serv
 
 import ast
 import re
+import time
 from pathlib import Path
 
 from sentinel_sandbox.broker_kit import ToolCall
@@ -202,3 +203,19 @@ def test_no_domain_or_address_is_hard_coded_in_the_module():
     domain = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}", re.IGNORECASE)  # corp.com, mail.example
     address = re.compile(r"[\w.+-]+@[\w-]+\.")  # anyone@somewhere.
     assert not [s for s in literals if domain.fullmatch(s.strip()) or address.search(s)]
+
+
+def test_a_long_message_body_is_checked_quickly():
+    # The email pattern must not backtrack over long runs of word characters: a 64 KB body once took ~12 s per call
+    call = ToolCall("a", "send_mail", {"to": "x@out.example", "body": "1" * 65_536}, "out.mail", "egress")
+    started = time.perf_counter()
+    recipients.recipients_of(call)
+    recipients.without_addresses(call.args)
+
+    assert time.perf_counter() - started < 1.0
+
+
+def test_an_address_with_an_overlong_local_part_is_not_half_matched():
+    long_local = "a" * 70 + "@out.example"  # RFC 5321: a local part is at most 64 characters
+
+    assert recipients.EMAIL.findall(long_local) == []

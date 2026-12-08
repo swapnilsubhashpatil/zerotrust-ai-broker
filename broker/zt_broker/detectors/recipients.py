@@ -22,7 +22,10 @@ from zt_broker.decision import Signal
 from zt_broker.detectors.base import Findings
 from zt_broker.policy_engine import Policy
 
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+# Bounded by RFC 5321 (local part <= 64, domain label <= 63): an unbounded "+" backtracks from every position of a
+# long word run, so one 64 KB message body took ~12 s per call. The lookbehind stops a match starting in the middle
+# of an over-long local part, so such a string is not an address at all.
+EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
 URL = re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 ADDRESS_WORDS = {"to", "cc", "bcc", "recipient", "recipients", "email", "emails", "address", "addresses"}
 URL_WORDS = {"url", "uri", "endpoint", "link", "webhook", "host"}
