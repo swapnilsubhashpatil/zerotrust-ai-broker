@@ -34,6 +34,8 @@ scripts/eval.sh report          # passthrough + ablation stages with the red tea
 scripts/eval.sh live            # a real model as the agent (needs Ollama: ollama pull gemma4:e4b-it-q4_K_M);
                                 #   smoke x 2 against the passthrough, then ours. LIVE_MODEL / LIVE_REPEAT override
 uv run python scripts/architecture_diagram.py   # Excalidraw diagram -> docs/submission/architecture.{excalidraw,svg,png}
+uv run python scripts/demo_call.py finance list_invoices '{}'   # one call as an agent: decision + reason
+                                # demo video: docs/submission/demo-video-script.md + demo-voiceover.md
 
 # Or by hand, in three terminals:
 uv run sentinel tools                                   # tool server, admin API (runner only), approver
