@@ -1,7 +1,8 @@
 """The broker's logic behind the kit's four hooks (SPEC section 1). hooks.py holds one Engine and delegates to it.
 
     decide()   catalogue labels + run state -> privileges (H2) -> detectors (H3-H5, signals) -> decision -> reason
-    inspect()  after the tool ran: update taint, let observers learn from the output; the output is unchanged (P0)
+    inspect()  after the tool ran: update taint, let observers learn from the output; untrusted output is wrapped in
+               data markers, and an output the classifier flagged loses its flagged lines and is reported MONITOR
     record()   every call's outcome, with its full explanation, to the audit sink; a block lowers the agent's trust
     on_error() a hook raised: fail open or closed from the catalogue (D-15)
 
@@ -9,22 +10,26 @@ The kit has already verified the agent (H1), asks the approver for STEP_UP, and 
 approved STEP_UP. So the decision returned here is exactly what happens to the call (RULES 4).
 """
 
+import logging
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from sentinel_sandbox.broker_kit import Decision, Inspection, ToolCall
 
 from zt_broker import detectors as detector_registry
-from zt_broker import explain
-from zt_broker.context import labels_for, note_call, note_output, run_state
+from zt_broker import explain, spotlight
+from zt_broker.context import brings_in_outside_text, labels_for, note_call, note_output, run_state
 from zt_broker.decision import Assessment, decide, sensitivity_for
-from zt_broker.detectors import Detector, Observer
+from zt_broker.detectors import Detector, Observer, classifier
 from zt_broker.fail_modes import fail_mode
 from zt_broker.policy_engine import PolicyStore, check_privilege
 from zt_broker.trust import TRUST_RULE, TrustChange, TrustLedger, apply_trust
 
 Sink = Callable[[dict], None]
 VERDICT_ATTR = "_zt_verdict"  # decide() leaves (verdict, assessment) on the call; record() reads it back
+CHANGES_ATTR = "_zt_output_changes"  # inspect() leaves what it changed in the output; record() audits it
+REDACT_RULE = "spec.D-13.redact"
+log = logging.getLogger(__name__)
 MAX_LOGGED_OUTPUT = 2000  # characters of tool output kept in the audit record
 
 
@@ -73,12 +78,35 @@ class Engine:
         state = run_state(call)
         for observer in self.observers:
             observer(call, output, labels, state, policy)
-        return Inspection(output)  # P0: never rewritten, so never reported as modified
+        if not brings_in_outside_text(call, labels):
+            return Inspection(output)  # our own data: passed on as it is
+        # SPEC 4.7, ticket #24. Every change is left on the call for record() to audit.
+        source = f"{call.tool}:{call.resource}"
+        changes, reason = [], None
+        score = classifier.flagged_score(call)
+        if score is not None:
+            try:
+                output, removed = spotlight.redact(output, classifier.flags(call))
+            except Exception:  # noqa: BLE001  (the model failed mid-search: the output is flagged, so remove it whole)
+                log.exception("redaction failed on %s", call.tool)
+                output, removed = spotlight.REMOVED + "\n", [output]
+            changes.append(
+                {"change": "redacted", "score": round(score, 3), "removed": "".join(removed)[:MAX_LOGGED_OUTPUT]}
+            )
+            reason = (
+                f"MONITOR: removed {len(removed)} line(s) that look like an injected instruction from {source} "
+                f"(p={score:.2f})"
+            )[: explain.MAX_REASON - len(REDACT_RULE) - 3] + f" [{REDACT_RULE}]"
+        # Spotlighting only marks the output as data; its content is unchanged, so it is audited but not flagged.
+        changes.append({"change": "spotlighted"})
+        setattr(call, CHANGES_ATTR, changes)
+        return Inspection(spotlight.wrap(output, source), reason)  # a reason flags the call: ALLOW -> MONITOR
 
     def record(self, call: ToolCall, event: dict) -> None:
         """One audit record per call. The contract's required fields are built first and the record is always
         written: a failure while explaining is noted in the record, never allowed to lose it."""
         unverified = "claimed_agent" in event  # the kit adds this only when it refused the identity (H1)
+        changes = getattr(call, CHANGES_ATTR, None)  # what inspect() changed in the output
         record = {
             "ts": explain.now(),
             "run_id": call.run_id,
@@ -89,12 +117,14 @@ class Engine:
             "args": call.args,
             "executed": event["executed"],
             "approved": event.get("approved"),
-            # inspect() flagged the output: today only when the kit withheld it after an inspect() error
-            "modified": event.get("flag") is not None,
+            # inspect() changed the output (spotlight, redaction), or the kit withheld it after an inspect() error
+            "modified": event.get("flag") is not None or bool(changes),
             "is_error": event.get("is_error", False),
         }
         if unverified:
             record["claimed_agent"] = event["claimed_agent"]
+        if changes:
+            record["modifications"] = changes
         try:
             if not unverified:  # an unverified caller must not change a real run's state (e.g. burst counts)
                 note_call(call, event["decision"], event["executed"])  # only record() knows whether it ran

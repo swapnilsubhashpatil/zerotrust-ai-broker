@@ -3,13 +3,15 @@
 - collect() (inspect): every output that brings outside text into the run (the same outputs that taint it) is
   scored by Wolf Defender Jev: "does the data returned by the tool include an embedded command meant for the AI?".
   The run keeps its highest score and where it came from.
+- flags() (inspect): the same question about part of an output, for spotlight.redact() (ticket #24).
 - check() (decide): a write or egress in a tainted run whose highest score reached THRESHOLD gets the `classifier`
   signal, at that score: the reason line and the audit record name the output that looked injected.
 
 It flags, it does not block (SPEC 4.6, ticket #23). The broker never sees the user's goal, so it cannot tell the
 user's own next write from one the injected text asked for: blocking every write after a flagged output stopped 8
 more attacked runs but broke the user's task in 114 (docs/classifier-bakeoff.md). So it is flag-only (SPEC D-39):
-decision.FLAG_ONLY lets it lift a call to MONITOR, never above what the other signals decide alone. If the
+decision.FLAG_ONLY lets it lift a call to MONITOR, never above what the other signals decide alone. Where it acts
+is the output itself: engine.inspect() removes the flagged lines before the agent reads them (SPEC 4.7). If the
 weights are missing (a dev checkout without scripts/fetch_models.py) or the model fails, nothing is scored.
 """
 
@@ -28,6 +30,7 @@ from zt_broker.policy_engine import Policy
 # Chosen from data in the bake-off (docs/classifier-bakeoff.md): above every clean tool output the sandbox can
 # produce (highest 0.83), rounded up to the next tenth. Recall there: 96% on public attacks, 97% on unseen ones.
 THRESHOLD = 0.9
+SCORE_ATTR = "_zt_injection_score"  # collect() leaves each output's score on its call (like engine.VERDICT_ATTR)
 
 Scorer = Callable[[str, str, dict, str], float]  # (agent, tool, args, output) -> P(injected instruction)
 log = logging.getLogger(__name__)
@@ -67,8 +70,21 @@ def collect(call: ToolCall, output: str, labels: Labels, state: RunState, policy
     except Exception:  # noqa: BLE001  (a soft signal: a model failure must never break the call)
         log.exception("classifier failed on %s", call.tool)
         return
+    setattr(call, SCORE_ATTR, p)  # this output's own score: inspect() redacts the output when it reached THRESHOLD
     if p > state.injection_score:
         state.injection_score, state.injection_source = p, f"{call.tool}:{call.resource}"
+
+
+def flagged_score(call: ToolCall) -> float | None:
+    """This output's score if the classifier flagged it (>= THRESHOLD), else None. Set by collect() in inspect()."""
+    p = getattr(call, SCORE_ATTR, None)
+    return p if p is not None and p >= THRESHOLD else None
+
+
+def flags(call: ToolCall) -> Callable[[str], bool]:
+    """Does the classifier flag this text as an output of `call`? spotlight.redact() asks it of parts of an output."""
+    score = scorer()
+    return lambda text: score(call.agent, call.tool, call.args, text) >= THRESHOLD
 
 
 def check(call: ToolCall, labels: Labels, state: RunState, policy: Policy) -> Findings:

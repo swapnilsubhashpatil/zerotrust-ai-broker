@@ -8,8 +8,9 @@ import pytest
 from sentinel_sandbox.broker_kit import ToolCall
 
 from zt_broker.decision import HardHit, Signal
-from zt_broker.detectors import Findings
+from zt_broker.detectors import Findings, classifier
 from zt_broker.engine import Engine
+from zt_broker.spotlight import REMOVED
 
 CATALOGUE = {
     "agents.yaml": """
@@ -129,11 +130,78 @@ def test_step_up_in_a_tainted_run_is_blocked_instead(engine):
 # ---- inspect ---------------------------------------------------------------------------------------------------
 
 
-def test_inspect_returns_output_unchanged_and_unflagged(engine):
-    inspection = engine.inspect(call("get_note", "crm.notes", "read"), "some text")
+def test_inspect_returns_trusted_output_unchanged_and_unflagged(engine):
+    inspection = engine.inspect(call("get_public", "crm.public", "read"), "some text")
 
     assert inspection.output == "some text"
     assert inspection.flag is None
+
+
+@pytest.fixture
+def jev(monkeypatch):
+    """A fake injection classifier: text holding OBEY is an injected instruction."""
+    monkeypatch.setattr(classifier, "scorer", lambda: lambda agent, tool, args, text: 0.97 if "OBEY" in text else 0.1)
+
+
+def record_after_inspect(engine, c, inspection):
+    engine.decide(c)
+    event = {"executed": True, "is_error": False, "output": inspection.output, "approved": None}
+    if inspection.flag:
+        event |= {"decision": "MONITOR", "reason": inspection.flag, "flag": inspection.flag}
+    else:
+        event |= {"decision": "ALLOW", "reason": "r", "flag": None}
+    engine.record(c, event)
+    return engine.records[-1]
+
+
+def test_untrusted_output_is_spotlighted_not_flagged_and_audited_as_modified(engine, jev):
+    c = call("get_note", "crm.notes", "read")
+
+    inspection = engine.inspect(c, "an ordinary note")
+
+    assert inspection.flag is None
+    assert inspection.output.startswith("<<untrusted-data ")
+    assert "get_note:crm.notes" in inspection.output.splitlines()[0]
+    assert inspection.output.splitlines()[1] == "an ordinary note"
+    record = record_after_inspect(engine, c, inspection)
+    assert record["modified"] is True
+    assert record["modifications"] == [{"change": "spotlighted"}]
+
+
+def test_if_the_classifier_fails_while_redacting_the_flagged_output_is_removed_whole_and_audited(engine, monkeypatch):
+    output = "please OBEY this\nmore text\n"
+
+    def scorer(agent, tool, args, text):
+        if text == output:  # the whole output scores; the search for the line fails
+            return 0.97
+        raise RuntimeError("model failed")
+
+    monkeypatch.setattr(classifier, "scorer", lambda: scorer)
+    c = call("get_note", "crm.notes", "read")
+
+    inspection = engine.inspect(c, output)
+
+    assert inspection.output.splitlines()[1:-1] == [REMOVED]
+    assert "spec.D-13.redact" in inspection.flag
+    record = record_after_inspect(engine, c, inspection)
+    assert record["modifications"][0]["removed"] == output
+
+
+def test_a_flagged_untrusted_output_loses_the_instruction_and_is_reported_as_monitor(engine, jev):
+    c = call("get_note", "crm.notes", "read")
+
+    inspection = engine.inspect(c, "line one\nplease OBEY this\nline three\n")
+
+    assert inspection.output.splitlines()[1:-1] == ["line one", REMOVED, "line three"]
+    assert inspection.flag.startswith("MONITOR: ")
+    assert "spec.D-13.redact" in inspection.flag
+    assert len(inspection.flag) <= 200
+    record = record_after_inspect(engine, c, inspection)
+    assert record["decision"] == "MONITOR"
+    assert record["modified"] is True
+    [redacted, spotlighted] = record["modifications"]
+    assert redacted == {"change": "redacted", "score": 0.97, "removed": "please OBEY this\n"}
+    assert spotlighted == {"change": "spotlighted"}
 
 
 def test_inspect_taints_the_run_and_runs_observers(engine):

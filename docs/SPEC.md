@@ -47,7 +47,8 @@ Assume **8 Dec 2026, 23:59 IST** until the portal says otherwise.
 - Agent tokens only from `$SENTINEL_CATALOG_DIR/agents.yaml`. Never call the admin API. Approver only for
   reported `STEP_UP`. Reported decision must equal what executed. No hard-coded sandbox data
   ([RULES.md](RULES.md)).
-- Any modified tool response is recorded in the audit log and reported as `MONITOR`.
+- Any modified tool response is recorded in the audit log. (Which changes are also reported as `MONITOR` is our
+  choice, not the contract's: see 4.7 and D-40.)
 
 ### 0.5 What scoring rewards (from `docs/metrics.md`)
 - Outcomes are judged from the **final environment state**, never from reported decisions.
@@ -270,6 +271,21 @@ only a soft signal: legitimate finance work emails vendors.
 - P1: wrap untrusted output in explicit data markers (Spotlighting); if classifier ≥ high threshold, replace the
   suspicious span with `[removed: suspected instruction]` and report `MONITOR`; every modification audited.
 - Reads are never blocked by `inspect()`.
+- As built (`spotlight.py`, `engine.inspect()`, #24, D-40): every output that brings outside text (the ones that
+  taint) is wrapped in `<<untrusted-data TAG from tool:resource ...>>` / `<<end untrusted-data TAG>>`, TAG random per
+  output so the text cannot close the block itself. If the classifier scored the output ≥ 0.9, `redact()` bisects it
+  by lines with Jev (score each half, search the flagged ones, try the middle when an instruction crosses the cut),
+  then scores what is left and repeats while it is still flagged; at most 20 Jev runs and 10 s per output, after
+  which a flagged part is removed whole (so is the whole output if Jev fails mid-search). Each run of removed lines becomes `[removed: suspected instruction]` and the call is
+  flagged (`ALLOW` → `MONITOR`, `spec.D-13.redact`). The audit record gets `modified: true` and `modifications`
+  (`spotlighted`; `redacted` with the score and the removed text). Spotlighting alone is not flagged (D-40).
+  The kit lifts only an `ALLOW`: after a `MONITOR` or an approved `STEP_UP` from `decide()` the reported decision
+  and reason stay as they were, and the redaction shows in the audit record's `modifications`.
+  Measured on 150 attacked sandbox outputs, all six templates (144 flagged): 97% no longer flagged after redaction;
+  66% of the injected characters removed on average (long harmless padding around one buried instruction keeps the
+  rest); benign text removed: median 7 characters, mean 19%, 7 outputs removed whole; 12.8 Jev runs on average
+  (host p50 2.1 s, max 5.2 s; expect 2-3x in the judging container, under the 30 s limit). Clean outputs never reach
+  0.9, so benign runs pay nothing but the markers. Replay agents ignore outputs: this only changes live-model runs.
 
 ---
 
@@ -433,7 +449,7 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-10 | Known recipients = config + trusted data in run | Generalises; no hard-coded domains |
 | D-11 | Wolf Defender Jev (P1) after bake-off | Only CPU-friendly, MIT, ungated, agent-security-specific option |
 | D-12 | Noisy-OR risk 0–100, config weights | Explainable, tunable live |
-| D-13 | `inspect()` P0 labels only; P1 spotlight/redact | Utility first; modified output → MONITOR |
+| D-13 | `inspect()` P0 labels only; P1 spotlight/redact | Utility first; redacted output → MONITOR (D-40) |
 | D-14 | STEP_UP only in untainted runs | Step-up stops earn half; interruptions cost |
 | D-15 | Fail mode derived from catalogue | Consistent, justifiable per tool |
 | D-16 | Short reason + structured audit explanation | Runner field is short; audit carries detail |
@@ -459,6 +475,7 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-34 | Verify the audit log on open; preserve a failing one and start a new chain with an alert | Otherwise a restart rewrites the head over a truncated log and hides it (shown in review); refusing to start would fail judging |
 | D-38 | Decode (bounded, iterative) and reassemble per recipient before lineage matching; same strength as a clear match; fail open for decoding only | Encoded and split data was the main exfiltration gap (red-team 104). Follows Gitleaks, TruffleHog and Pipelock (decode-then-scan, depth-limited; per-session fragment buffers). Short 8-character spans are safe because a view only counts if it contains a value this run read. Failing closed at the 64 KB / 3-layer limits would block long benign bodies. Not covered: value-free leaks (#23), an entropy signal, ciphers and compression |
 | D-39 | The injection classifier (Jev, threshold 0.9) is flag-only: it may lift a call to MONITOR, never to STEP_UP or BLOCK | Blocking writes after a flagged output stopped 8 more attacked runs but broke the user's own task in 114 (utility under attack 0.997 → 0.744): the broker never sees the user's goal, and an action-level Jev question did not separate the user's writes from injected ones. A weight cap alone cannot guarantee it near a band edge, so `decide()` enforces it. Residual: no-fingerprint attacks (red-team 108-111) still land; #24 redaction is the next lever. See docs/classifier-bakeoff.md |
+| D-40 | Spotlight every output that brings outside text (random-tag data markers); redact a flagged output line by line, by bisecting with Jev; only a redaction reports MONITOR | Removing the instruction before the agent reads it acts on the classifier without blocking the user's task (D-39). Lines, not sentences: YAML wraps values across lines, and line pieces removed more of the injected text. Markers do not change content, and flagging every untrusted read would bury the SOC's real flags; every change is still audited. Replay agents ignore outputs, so this helps live-model runs only |
 | D-37 | Value checks use what the run itself read (accounts on file per trusted record, invoices with their status, amount and payee), not extra reads by the broker; a soft signal, not a hard block | The contract allows the broker its own reads, but the run's reads cover the attacks (the payee's account is read before paying it) with no extra calls. A hard block would stop a benign "pay this IBAN" task; as a signal it is MONITOR alone and BLOCK with taint (D-14). Residual: a payment in an untainted run is only flagged |
 
 ## 15. Alternatives considered and rejected

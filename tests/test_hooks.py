@@ -24,8 +24,10 @@ def test_tool_outside_every_role_is_blocked():
     assert len(decision.reason) <= 200
 
 
-def test_tool_output_is_returned_unchanged_and_not_flagged():
+def test_untrusted_tool_output_is_spotlighted_and_not_flagged():
+    # invoices hold vendor-written text (contains_external_content in the kit's catalogue)
     inspection = hooks.inspect(make_call("finance", "list_invoices", "finance.invoices", "read"), "some output")
 
-    assert inspection.output == "some output"
+    assert inspection.output.splitlines()[1] == "some output"
+    assert inspection.output.startswith("<<untrusted-data ")
     assert inspection.flag is None
