@@ -91,6 +91,16 @@ Open-source tools we use directly:
   in the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (MIT) and AgentDojo
 - [uv](https://github.com/astral-sh/uv) and `uv_build` (MIT / Apache-2.0): packaging and environments
 - [PyYAML](https://pyyaml.org) (MIT): reading the policy file
+- [Wolf Defender Jev](https://huggingface.co/patronus-studio/wolf-defender-jev) (MIT, Patronus Studio): the injection
+  classifier (pre-trained, not fine-tuned), its INT8 x86 ONNX weights baked into the image (`scripts/fetch_models.py`)
+- [ONNX Runtime](https://onnxruntime.ai) (MIT), [Hugging Face tokenizers](https://github.com/huggingface/tokenizers)
+  (Apache-2.0) and [NumPy](https://numpy.org) (BSD-3-Clause): running the classifier on CPU;
+  [huggingface-hub](https://github.com/huggingface/huggingface_hub) (Apache-2.0): fetching the weights at build time
+- Bake-off only, not shipped (`scripts/classifier_bakeoff.py`, [results](docs/classifier-bakeoff.md)):
+  [Llama Prompt Guard 2 22M](https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-22M) (Llama 4 Community License,
+  Built with Llama; via the ungated ONNX export `gravitee-io/Llama-Prompt-Guard-2-22M-onnx`) and
+  [ProtectAI DeBERTa v3 prompt-injection v2](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2)
+  (Apache-2.0); AgentDojo's attack templates for the held-out test set
 - [pytest](https://pytest.org) (MIT): tests
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
 - [Python-Markdown](https://github.com/Python-Markdown/markdown) (BSD-3-Clause) and headless Chrome/Edge: rendering the

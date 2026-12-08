@@ -7,6 +7,7 @@
 !README.md
 !broker/
 !policies/
+!scripts/fetch_models.py
 !sandbox/sentinel-sandbox/
 **/.sentinel
 **/audit.jsonl*

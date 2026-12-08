@@ -14,6 +14,9 @@ from zt_broker.policy_engine import Privilege, Scoring
 
 SEVERITY = {"ALLOW": 0, "MONITOR": 1, "STEP_UP": 2, "BLOCK": 3}
 TRUST = 100  # full trust; Adaptive Trust (trust.py) sets the agent's real score on every verdict
+# Signals that may flag a call (up to MONITOR) but never decide a step-up or block: the injection classifier, which
+# cannot tell the user's own next write from an injected one (SPEC 4.6, ticket #23, docs/classifier-bakeoff.md).
+FLAG_ONLY = frozenset({"classifier"})
 TAINTED_STEP_UP_RULE = "spec.D-14.no-step-up-when-tainted"  # not in policy.yaml: a fixed rule, see SPEC D-14
 
 # Remediations when no rule supplies its own (SPEC 6: every BLOCK and STEP_UP names one).
@@ -75,6 +78,11 @@ def decide(assessment: Assessment, scoring: Scoring) -> Verdict:
         return verdict("BLOCK", first.reason, tuple(h.rule_id for h in assessment.hard_hits), first.remediation)
 
     by_risk = matrix(assessment.action, risk, scoring.bands)
+    if SEVERITY[by_risk] > SEVERITY["MONITOR"]:
+        # Flag-only signals may raise the risk shown and reach MONITOR, never more than the others decide alone.
+        others = risk_score([s for s in signals if s.id not in FLAG_ONLY], scoring, assessment.classification)
+        without = matrix(assessment.action, others, scoring.bands)
+        by_risk = max(without, "MONITOR", key=SEVERITY.__getitem__) if without != by_risk else by_risk
     if SEVERITY[privilege.decision] >= SEVERITY[by_risk]:
         decision, summary = privilege.decision, privilege.reason
     else:

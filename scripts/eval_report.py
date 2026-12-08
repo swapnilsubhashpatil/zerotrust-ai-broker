@@ -19,7 +19,8 @@ CONFIGS = [  # folder name -> row label, in report order
     ("flows", "+ flows (H3, H5, taint_write)"),
     ("lineage", "+ lineage (H4)"),
     ("recipients", "+ recipients (unknown_recipient)"),
-    ("values", "+ values (full broker)"),
+    ("values", "+ values (value_anomaly)"),
+    ("classifier", "+ classifier (full broker)"),
 ]
 COLUMNS = [
     ("runs", "runs"),
@@ -48,7 +49,7 @@ def main(out: Path) -> None:
                 print(f"| {label} | " + " | ".join(_cell(split.get(col)) for col, _ in COLUMNS) + " |")
         print()
 
-    base, full = reports["passthrough"], reports["values"]
+    base, full = reports["passthrough"], reports["classifier"]
     if base is not None and full is not None:
         print("### Latency vs passthrough (all runs, per tool call as the agent sees it)\n")
         print("| | passthrough | full broker | added |")

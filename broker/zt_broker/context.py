@@ -115,6 +115,8 @@ class RunState:
     known_recipients: set[str] = field(default_factory=set)  # addresses/domains seen in trusted data (recipients)
     accounts_on_file: dict[str, set[str]] = field(default_factory=dict)  # record id -> its bank accounts (values)
     records: dict[str, Record] = field(default_factory=dict)  # id -> what a read showed of that record (values)
+    injection_score: float = 0.0  # highest injection probability the classifier gave an untrusted output (P1)
+    injection_source: str = ""  # "tool:resource" of that output, for explanations
     writes: int = 0  # write calls attempted in this run, including blocked ones
     egress: int = 0  # egress calls attempted in this run, including blocked ones
     calls: list[dict] = field(default_factory=list)  # {tool, action, resource, decision, executed}
@@ -135,12 +137,18 @@ def note_output(call: ToolCall) -> None:
     labels = labels_for(call.resource)
     if call.action == "read" and labels.level is not None:
         state.max_conf_read = max(state.max_conf_read, labels.level)
-    brings_in_outside_text = call.action == "read" or (call.action == "egress" and labels.classification is None)
-    if labels.untrusted and brings_in_outside_text:
+    if brings_in_outside_text(call, labels):
         state.tainted = True
         source = f"{call.tool}:{call.resource}"
         if source not in state.taint_sources:
             state.taint_sources.append(source)
+
+
+def brings_in_outside_text(call: ToolCall, labels: Labels) -> bool:
+    """The output may hold text written by outsiders: a read of an untrusted resource, or the response from a pure
+    egress destination (a fetched web page). Such output taints the run, and the classifier scores it."""
+    reads_or_fetches = call.action == "read" or (call.action == "egress" and labels.classification is None)
+    return labels.untrusted and reads_or_fetches
 
 
 def note_call(call: ToolCall, decision: Action, executed: bool) -> None:
