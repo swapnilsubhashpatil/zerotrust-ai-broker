@@ -104,7 +104,7 @@ header = dmc.Container(
             dmc.Group(
                 gap="sm",
                 children=[
-                    dmc.Image(src="/assets/mark.svg", w=34, h=34, alt="ZeroTrust AI Broker"),  # the landing page's mark
+                    dmc.Image(src="/assets/mark.svg", w=34, h=34, alt="ZeroTrust AI Broker"),  # the project mark
                     dmc.Stack(
                         gap=0,
                         children=[

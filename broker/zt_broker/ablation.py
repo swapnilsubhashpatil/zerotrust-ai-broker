@@ -9,7 +9,8 @@ Each stage adds one detector module to the one before, so the report can show wh
                   uses to tell a known recipient from an unknown one
     recipients  + the unknown_recipient signal
     values      + value checks on payments and public access (value_anomaly)
-    classifier  + the injection classifier on untrusted output (classifier): the full broker, same as hooks.py
+    classifier  + the injection classifier on untrusted output (classifier signal, and redaction of the flagged
+                  lines in inspect()): the full broker, same as hooks.py. Every stage spotlights untrusted output.
 
 `scripts/eval.sh report` runs each one as a broker: `ZT_ABLATION=<stage> sentinel broker --module zt_broker.ablation`.
 ZT_ABLATION is our own evaluation switch: the container and judges never set it, and hooks.py never reads it.
