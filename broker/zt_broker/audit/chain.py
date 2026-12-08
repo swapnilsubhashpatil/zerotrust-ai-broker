@@ -216,6 +216,19 @@ def verify(log_path: Path, key: bytes) -> Verdict:
     return Verdict(True, count, head_checked=True)
 
 
+def check(log_path: Path, key: bytes) -> tuple[bool, str]:
+    """verify() as one line of text: (intact?, what was found). Shared by `zt-audit verify` and the SOC dashboard."""
+    try:
+        verdict = verify(log_path, key)
+    except (OSError, ValueError) as e:  # e.g. bytes that are not UTF-8: the file was not written by the broker
+        return False, f"cannot be read as an audit log ({type(e).__name__})"
+    if verdict.ok:
+        head = "head checked" if verdict.head_checked else "no head"
+        return True, f"{verdict.records} records, chain intact, {head}"
+    where = f"first bad seq {verdict.first_bad_seq}" if verdict.first_bad_seq is not None else "head"
+    return False, f"{where}: {verdict.reason}"
+
+
 def _no_duplicate_keys(pairs):
     """A JSON object with a key twice is tampering: readers disagree on which value counts."""
     keys = [k for k, _ in pairs]

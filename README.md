@@ -16,6 +16,8 @@ See the [Product Requirements Document](docs/PRD.md) and the [problem statement]
   kept only as the original download.
 - `broker/zt_broker/`: our broker. `hooks.py` is the entry point the kit loads.
 - `policies/policy.yaml`: the broker policy. `tests/`: our tests.
+- `dashboard/`: the SOC dashboard (Dash + Mantine): `app.py` layout and live updates, `views.py` components; what
+  it shows is computed in `broker/zt_broker/soc.py`.
 
 ## Quick start
 Needs [uv](https://docs.astral.sh/uv/) and Python 3.12. Run everything from the repo root.
@@ -44,6 +46,11 @@ uv run zt-audit verify audit/audit.jsonl                # exit 0 intact, 1 tampe
 uv run zt-audit view audit/audit.jsonl --decision BLOCK # readable timeline
 uv run zt-audit export audit/audit.jsonl --format ecs --out audit.ndjson   # ECS NDJSON for a SIEM
 uv run sentinel audit test audit/audit.jsonl --verify 'uv run zt-audit verify {log}' --runs runs/replay/<ts>/full
+
+# SOC dashboard on http://127.0.0.1:8050: chain-integrity badge (same check as zt-audit verify), metric cards,
+# decisions per minute, agents' trust and risk, a searchable call table (click a row for its full explanation), blocked
+# calls and policy reloads. Reads $AUDIT_DIR/audit.jsonl (or --log PATH) and updates live.
+uv run python dashboard/app.py
 ```
 
 `sentinel tools` writes `.sentinel/` (broker token and the runner's admin secret). It is git-ignored; never commit
@@ -92,6 +99,12 @@ Open-source tools we use directly:
 - [uv](https://github.com/astral-sh/uv) and `uv_build` (MIT / Apache-2.0): packaging and environments
 - [PyYAML](https://pyyaml.org) (MIT): reading the policy file
 - [pytest](https://pytest.org) (MIT): tests
+- [Dash](https://dash.plotly.com) (MIT), [Dash Mantine Components](https://www.dash-mantine-components.com) (MIT, on
+  [Mantine](https://mantine.dev), MIT, and Recharts, MIT), [Dash AG Grid](https://dash.plotly.com/dash-ag-grid) (MIT,
+  AG Grid Community) and [Dash Iconify](https://github.com/snehilvj/dash-iconify) (MIT, Tabler icons, MIT): the SOC
+  dashboard (dev dependencies, not in the broker container; icons and fonts load from the web, plain without it)
+- [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (SIL OFL): the SOC
+  dashboard's type (loaded from Google Fonts; system fonts when offline)
 - [Ruff](https://github.com/astral-sh/ruff) (MIT): lint and formatting
 - [Python-Markdown](https://github.com/Python-Markdown/markdown) (BSD-3-Clause) and headless Chrome/Edge: rendering the
   submission PDFs (`scripts/md_to_pdf.py`; not a broker dependency)

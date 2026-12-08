@@ -28,6 +28,10 @@ module-root = "broker"
 
 [dependency-groups]
 dev = [
+    "dash>=4.5.2",
+    "dash-ag-grid>=35.3.0",
+    "dash-iconify>=0.1.2",
+    "dash-mantine-components>=3.0.0",
     "pytest>=9.2.0",
     "ruff>=0.17.3",
 ]

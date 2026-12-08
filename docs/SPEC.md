@@ -386,8 +386,10 @@ to the call's actual resource, so a templated resource (one document, one bucket
 ---
 
 ## 11. Bonus (P2, D-21)
-- **SOC dashboard** (Streamlit, reads the audit log): live decision feed, blocked-attack cards with explanations,
-  risk/trust gauges per agent, policy-reload timeline, chain-integrity badge.
+- **SOC dashboard** (reads the audit log): live decision feed, blocked-attack cards with explanations,
+  risk/trust gauges per agent, policy-reload timeline, chain-integrity badge. Built (#27) with Dash + Mantine
+  components + AG Grid rather than Streamlit: live updates redraw only what changed, the tables keep selection and
+  scroll, and a row opens its full record in a side drawer. `uv run python dashboard/app.py`.
 - **Adaptive Trust** as the one extra bonus item (§5.1 caps).
 
 ---
