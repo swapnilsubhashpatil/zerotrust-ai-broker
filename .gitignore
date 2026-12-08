@@ -22,3 +22,8 @@ htmlcov/
 # Local broker audit log and its generated HMAC key (the container writes to /data/audit).
 /audit/
 /models/
+
+# Demo video recording (docs/submission/demo-video-script.md): its scratch audit log and tamper copies
+/audit-demo/
+/tampered.jsonl
+/audit.ndjson
