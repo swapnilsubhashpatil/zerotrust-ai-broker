@@ -47,7 +47,7 @@ def recipients_of(call: ToolCall) -> list[str]:
     URL, whatever its name (e.g. `target`, `destination`). Never from free text such as a message body.
     """
     found: list[str] = []
-    for key, value in _flatten(call.args):
+    for key, value in flatten(call.args):
         words = _key_words(key)
         whole = value.strip()
         if words & ADDRESS_WORDS:
@@ -128,12 +128,12 @@ def _contact_addresses(doc, key: str = ""):
         yield doc.strip().lower()
 
 
-def _flatten(args, key: str = ""):
+def flatten(args, key: str = ""):
     if isinstance(args, dict):
         for k, v in args.items():
-            yield from _flatten(v, str(k))
+            yield from flatten(v, str(k))
     elif isinstance(args, list | tuple | set):
         for v in args:
-            yield from _flatten(v, key)
+            yield from flatten(v, key)
     elif args is not None:
         yield key, str(args)

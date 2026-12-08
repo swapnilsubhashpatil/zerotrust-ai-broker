@@ -47,7 +47,7 @@ mkdir -p "$out"
 if [ "$target" = report ]; then
   source scripts/lib/stack.sh
   status=0
-  for config in passthrough policy flows lineage recipients; do
+  for config in passthrough policy flows lineage recipients values; do
     echo "== $config"
     mkdir -p "$out/$config"
     if [ "$config" = passthrough ]; then
@@ -65,7 +65,7 @@ if [ "$target" = report ]; then
   done
   {
     uv run python scripts/eval_report.py "$out"
-    uv run python scripts/redteam_table.py "$(ls -d "$out"/recipients/replay/*/full | tail -n 1)"  # full broker
+    uv run python scripts/redteam_table.py "$(ls -d "$out"/values/replay/*/full | tail -n 1)"  # full broker
   } | tee "$out/eval-report.md"
   echo "== reports in $out"
   exit "$status"

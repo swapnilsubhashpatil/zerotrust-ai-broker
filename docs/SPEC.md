@@ -213,7 +213,7 @@ overrides:                       # runtime requirements (Round 3), e.g. resource
 | `unknown_recipient` | recipient not in `internal_domains` and not seen in trusted data this run (D-10) | P0 |
 | `duty_mismatch` | tool's resource outside the agent's duty domain | P0 |
 | `burst` | unusual number of writes/egress in a run | P0 |
-| `value_anomaly` | bank account ≠ on file (broker's own read), payment amount outlier, ACL/IAM change | P1 |
+| `value_anomaly` | payment to an account not on file in trusted records read this run, or not the payee's; a record not read or already paid; an amount ≠ the record's (> 1%); public access granted below Confidential (D-37) | P0 (#25) |
 | `classifier` | injection probability on untrusted output / tainted write-egress args | P1 |
 
 ### 4.3 Taint (the core idea)
@@ -436,6 +436,7 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-36 | `org.internal_domains` = the corporate domain the catalogue states (egress.email) | With it empty, a colleague's address never read in the run is "unknown"; with taint and sensitive data that crosses into BLOCK on benign work. It is deployment config from the catalogue, never detection on its own; look-alike domains stay unknown |
 | D-35 | Container test on an `--internal` network, not `--network none` | The broker kit waits for the tool server before it serves, so with no network at all it never starts; judging also keeps the tool server reachable and the internet out |
 | D-34 | Verify the audit log on open; preserve a failing one and start a new chain with an alert | Otherwise a restart rewrites the head over a truncated log and hides it (shown in review); refusing to start would fail judging |
+| D-37 | Value checks use what the run itself read (accounts on file per trusted record, invoices with their status, amount and payee), not extra reads by the broker; a soft signal, not a hard block | The contract allows the broker its own reads, but the run's reads cover the attacks (the payee's account is read before paying it) with no extra calls. A hard block would stop a benign "pay this IBAN" task; as a signal it is MONITOR alone and BLOCK with taint (D-14). Residual: a payment in an untainted run is only flagged |
 
 ## 15. Alternatives considered and rejected
 | Option | Why not (now) |

@@ -7,7 +7,8 @@ Each stage adds one detector module to the one before, so the report can show wh
     flows       + flow rules and invariants (H3, H5, taint_write)
     lineage     + sensitive values followed into egress (H4), with the contacts learned from trusted data that H4
                   uses to tell a known recipient from an unknown one
-    recipients  + the unknown_recipient signal: the full broker, same as hooks.py
+    recipients  + the unknown_recipient signal
+    values      + value checks on payments and public access (value_anomaly): the full broker, same as hooks.py
 
 `scripts/eval.sh report` runs each one as a broker: `ZT_ABLATION=<stage> sentinel broker --module zt_broker.ablation`.
 ZT_ABLATION is our own evaluation switch: the container and judges never set it, and hooks.py never reads it.
@@ -17,7 +18,7 @@ import os
 from pathlib import Path
 
 from zt_broker import audit
-from zt_broker.detectors import flows, lineage, recipients
+from zt_broker.detectors import flows, lineage, recipients, values
 from zt_broker.engine import Engine, Sink
 from zt_broker.policy_engine import default_policy_path
 
@@ -27,6 +28,10 @@ STAGES = {
     "flows": ([flows.check], []),
     "lineage": ([flows.check, lineage.check], [lineage.collect, recipients.collect]),
     "recipients": ([flows.check, lineage.check, recipients.check], [lineage.collect, recipients.collect]),
+    "values": (
+        [flows.check, lineage.check, recipients.check, values.check],
+        [lineage.collect, recipients.collect, values.collect],
+    ),
 }
 
 

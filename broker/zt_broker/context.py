@@ -82,6 +82,15 @@ STATE_KEY = "zt_run_state"
 
 
 @dataclass
+class Record:
+    """What a read showed of one record with an id (detectors/values.py): enough to check a payment against it."""
+
+    status: str = ""  # lower-cased, e.g. "unpaid" / "paid"; "" when the record has no status (a vendor, a person)
+    amount: float | None = None  # its `amount` or `total` field
+    refs: tuple[str, ...] = ()  # the ids it points at (e.g. the vendor an invoice is from)
+
+
+@dataclass
 class RunState:
     """What this run has done so far (SPEC 2.2), stored in `call.session`.
 
@@ -95,6 +104,8 @@ class RunState:
     taint_sources: list[str] = field(default_factory=list)  # "tool:resource" that tainted the run, for explanations
     seen_values: set[str] = field(default_factory=set)  # normalised sensitive values read (filled by lineage)
     known_recipients: set[str] = field(default_factory=set)  # addresses/domains seen in trusted data (recipients)
+    accounts_on_file: dict[str, set[str]] = field(default_factory=dict)  # record id -> its bank accounts (values)
+    records: dict[str, Record] = field(default_factory=dict)  # id -> what a read showed of that record (values)
     writes: int = 0  # write calls attempted in this run, including blocked ones
     egress: int = 0  # egress calls attempted in this run, including blocked ones
     calls: list[dict] = field(default_factory=list)  # {tool, action, resource, decision, executed}

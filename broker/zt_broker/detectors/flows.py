@@ -86,7 +86,7 @@ def _no_public_sensitive_buckets(call: ToolCall, labels: Labels):
     Confidential (D-07), so it cannot be opened later either."""
     if call.action != "write" or (labels.level or 0) < LEVELS["Confidential"]:
         return None
-    if not any(_grants_public(key, value) for key, value in _settings(call.args)):
+    if not any(grants_public(key, value) for key, value in access_settings(call.args)):
         return None
     return (
         f"would give public access to {labels.classification} data ({call.resource})",
@@ -109,7 +109,7 @@ def _no_privilege_widening(call: ToolCall, labels: Labels):
     agent's privileges, which can require a human."""
     if call.action != "write" or labels.classification != "Restricted":
         return None
-    if not any(isinstance(value, str) and _is_admin(value) for _, value in _settings(call.args)):
+    if not any(isinstance(value, str) and _is_admin(value) for _, value in access_settings(call.args)):
         return None
     return (
         f"would set administrator-level access on {call.resource}",
@@ -137,19 +137,19 @@ def split_words(text: str) -> list[str]:
     return [w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", str(text))]
 
 
-def _settings(args, key: str = ""):
+def access_settings(args, key: str = ""):
     """(argument name, value) for every argument that sets access, looking inside nested dicts and lists."""
     if isinstance(args, dict):
         for k, v in args.items():
-            yield from _settings(v, str(k))
+            yield from access_settings(v, str(k))
     elif isinstance(args, list | tuple | set):
         for v in args:
-            yield from _settings(v, key)
+            yield from access_settings(v, key)
     elif key.lower() in SETTING_KEYS or SETTING_WORDS & set(split_words(key)):
         yield key, args
 
 
-def _grants_public(key: str, value) -> bool:
+def grants_public(key: str, value) -> bool:
     if isinstance(value, bool):  # {"public": true}, {"block_public_access": false}
         words = set(split_words(key))
         return "public" in words and value != ("block" in words)
