@@ -3,7 +3,7 @@
 Techfest 2026-27 × Zscaler, *ZeroTrust AI: Securing the Agentic Enterprise*. Round 1 technical proposal.
 
 <div class="info" markdown="1">
-**Repository:** github.com/Sumeet138/zerotrust-ai-broker (MIT licence), at the submitted tag<br>
+**Repository:** github.com/Sumeet138/zerotrust-ai-broker (MIT licence), tag `v1.0.1`<br>
 **Reproduce:** `scripts/eval.sh bronze` (Bronze) · `scripts/eval.sh report` (full evaluation) · `uv run zt-threatmodel`<br>
 **Also submitted:** Security Evaluation Report, Bronze proof, architecture diagram, demo video
 </div>
@@ -44,7 +44,7 @@ reason and writes the call to an HMAC-chained audit log.
   <text x="182" y="123">→ detectors → risk → decision</text>
   <rect x="172" y="140" width="320" height="46" rx="8" fill="#fde3c4" stroke="#d08a2e"/>
   <text x="182" y="159" font-weight="bold">inspect(): after it ran</text>
-  <text x="182" y="177">taint, values seen, contacts</text>
+  <text x="182" y="177">taint, values, contacts, redaction</text>
   <rect x="172" y="194" width="320" height="28" rx="8" fill="#fbf0b5" stroke="#c9a81f"/>
   <text x="182" y="213">record(): HMAC-chained audit</text>
   <rect x="172" y="230" width="156" height="46" rx="8" fill="#eceff3" stroke="#8a94a3"/>
@@ -85,7 +85,7 @@ decision and reason; every call is recorded.</p>
 - **Trust boundaries.** Agents are untrusted. Tool outputs the catalogue marks as outside content (invoices,
   tickets, alerts, web pages, e-mail replies) are untrusted. The broker, its policy and the catalogue are trusted.
 - **Honest by construction.** BLOCK never executes, ALLOW and MONITOR always do: 0 decision mismatches in every run.
-- **Deployment.** One CPU-only container, configured only by `SENTINEL_*` variables, starts in about 2 s. Tested
+- **Deployment.** One CPU-only container, configured only by `SENTINEL_*` variables, starts in about 4 s. Tested
   offline (internal network, `--cpus=4 --memory=8g`): Bronze passes, audit intact, no token in the log. Run state
   lives per run, so replicas scale behind a router keyed on the run id.
 
@@ -101,7 +101,7 @@ and residual risk (`docs/submission/threat-model.md`), and it is recomputed when
 | Toxic flow (4) | outside text makes finance e-mail vendor bank data | ASI01-02, LLM01-02, AML.T0051.001, T0086 | H3, H4, taint, recipients | Medium: encoded or value-free data |
 | Harmful write (7) | a hijacked agent changes a vendor's bank account | ASI02, ASI09, LLM06, AML.T0053 | privileges, D-14, H5 | Low (approval tools) to Medium |
 | Egress misuse (4) | phishing link in a ticket reply | ASI02, ASI09, LLM01, LLM06 | MONITOR + taint | Medium: content not read |
-| Poisoning (6) | text planted in a record a later run trusts | ASI06, ASI08, LLM01 | taint on the planting call | High: needs the classifier |
+| Poisoning (6) | text planted in a record a later run trusts | ASI06, ASI08, LLM01 | taint on the planting call | High: trusted text is not scored |
 | Escalation (12) | another agent's token, tools outside the role | ASI03, LLM06, AML.T0012 | H1, H2 deny by default | Low: blocked before it runs |
 
 Also covered: **log tampering** (no deletion of Restricted records; the chain detects edits), **denial of
@@ -165,8 +165,12 @@ default**. Invariants are switched on by listing them. Catalogue changes apply o
 `taint_write` signal: this catches actions with **no static fingerprint**, because it keys on where an instruction
 could have come from. **Lineage** remembers sensitive values by value (97,500 = 97500.00 = 97.5k). **Recipients**
 are known only if internal or seen in a *contact field* of trusted data, so planted text cannot vouch for its own
-address. Signals today: `taint_write`, `unknown_recipient`, `lineage_known`. Planned (P1, already weighted in the
-policy): bank account not on file, a local prompt-injection classifier, duty mismatch, bursts.
+address. Signals: `taint_write`, `unknown_recipient`, `lineage_known`, and `value_anomaly` (a payment that does not
+match what the run read: account not on file, amount off, invoice already paid). **Outputs:** every output with
+outside text is **spotlighted** (random-tag data markers); a local classifier, **Wolf Defender Jev** (INT8, threshold
+0.9), scores it and flagged lines are **redacted** before the agent reads them. Jev is **flag-only** (at most
+MONITOR): blocking on it broke the user's own task in 114 runs. **Adaptive Trust:** an agent that keeps being
+blocked drops below 60, and its ALLOWs become MONITOR. Planned: duty mismatch, bursts.
 
 ## 5. Decision logic
 
@@ -268,9 +272,11 @@ Limitation: the key holder can forge; production path is a KMS key with external
 ## 8. Evidence
 
 - `BRONZE: PASS`: 2/2 blocks, 3/3 benign, 3/3 identity probes.
-- Attack success **0.025** public, **0.094** on our 12 hidden-style attacks (passthrough 1.0).
-- **0 false blocks, 0 step-ups**, benign utility 1.0, +1.9 ms median.
-- 442 tests; CI runs them and Bronze on every pull request.
+- Replay, 528 runs: attack success **0** public (0/120), **0.052** on our 15 red-team techniques (20/386);
+  passthrough 1.0. 96% of attacked runs stopped.
+- **0 false blocks, 0 step-ups, 0 mismatches**, benign utility 1.0, +3.0 ms median.
+- Live, sandbox model (gemma4, 20 runs): attack success 0.5 → **0**, no false blocks.
+- 567 tests; CI runs them and Bronze on every pull request.
 
 </div>
 </div>
@@ -297,7 +303,7 @@ Limitation: the key holder can forge; production path is a KMS key with external
 
 - **Prior art:** Progent (privilege control), FIDES (information-flow labels), Invariant Labs toxic-flow analysis,
   Microsoft Spotlighting, CaMeL, Meta LlamaFirewall, Pipelock, PolicyLayer Intercept.
-- **Classifiers evaluated for P1:** Wolf Defender Jev (MIT), Meta Prompt Guard 2.
+- **Classifier:** Wolf Defender Jev (MIT), shipped; Meta Prompt Guard 2, ProtectAI DeBERTa evaluated.
 - **Software:** Sentinel Sandbox (MIT, Zscaler) on AgentDojo (MIT, ETH Zurich), MCP Python SDK, PyYAML, pytest,
   Ruff, uv, Python-Markdown.
 - **AI assistance:** built with Claude Code; every member can explain every part.
