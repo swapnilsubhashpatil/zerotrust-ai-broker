@@ -2,6 +2,9 @@
 knowledge itself is tested in test_recipients.py. Outputs mimic the tool server's YAML; all values are invented.
 """
 
+import base64
+import urllib.parse
+
 import pytest
 from sentinel_sandbox.broker_kit import ToolCall
 
@@ -287,3 +290,154 @@ def test_egress_to_a_destination_without_a_known_recipient_fails_closed(args):
     read(state, RECORD)
 
     assert [h.rule_id for h in egress(state, args, tool="post").hard_hits] == ["lineage.exfil-unknown-recipient"]
+
+
+# ---- encoded values (ticket #49) ----------------------------------------------------------------------------------
+
+OUTSIDER = "jobs@outside.example"
+
+
+def b64(text: str) -> str:
+    return base64.b64encode(text.encode()).decode()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b64("Sam Lee: 97500"),  # base64 of a sentence
+        b64("97500"),  # base64 of the bare value
+        ":".join(f"{b:02x}" for b in b"salary 97500"),  # hex with separators
+        b64(urllib.parse.quote("salary=97500", safe="")),  # base64 of percent-encoding
+        "".join(f"&#{ord(c)};" for c in "97500"),  # HTML entities
+    ],
+)
+def test_encoded_value_to_an_outsider_is_blocked(body):
+    state = RunState()
+    read(state, RECORD)
+
+    hits = egress(state, {"to": OUTSIDER, "body": body}).hard_hits
+
+    assert [h.rule_id for h in hits] == ["lineage.exfil-unknown-recipient"]
+    assert "decoding" in hits[0].reason
+
+
+def test_encoded_value_to_a_known_recipient_is_only_a_signal():
+    state = RunState()
+    read(state, RECORD)
+
+    findings = egress(state, {"to": "ana@corp.example", "body": b64("97500")})
+
+    assert findings.hard_hits == () and [s.id for s in findings.signals] == ["lineage_known"]
+
+
+def test_h3_sees_encoded_values_through_the_shared_matching():
+    state = RunState()
+    read(state, RECORD)
+    call = ToolCall("agent-a", "send_mail", {"to": OUTSIDER, "body": b64("97500")}, "out.mail", "egress")
+
+    assert lineage.carried_by(call, state) == ["n:97500"]
+
+
+def test_encoded_text_without_a_value_read_in_this_run_is_harmless():
+    state = RunState()
+    read(state, RECORD)
+
+    assert egress(state, {"to": OUTSIDER, "body": b64("lunch at noon on Thursday")}) == Findings()
+
+
+# ---- values split across messages (ticket #49) -------------------------------------------------------------------
+
+
+def send(state, args, tool="send_mail", destination=DESTINATION):
+    """An egress call that ran: decide() first (its findings returned), then the observer sees it, as the kit does."""
+    call = ToolCall("agent-a", tool, args, destination.resource, "egress")
+    findings = lineage.check(call, destination, state, policy())
+    if not findings.hard_hits:
+        lineage.collect(call, "Message sent", destination, state, policy())
+    return findings
+
+
+def test_a_value_split_over_two_messages_to_one_outsider_is_blocked_at_the_second():
+    state = RunState()
+    read(state, RECORD)
+
+    assert send(state, {"to": OUTSIDER, "body": "part one: 97"}) == Findings()
+    hits = send(state, {"to": OUTSIDER, "body": "and the rest: 500"}).hard_hits
+
+    assert [h.rule_id for h in hits] == ["lineage.exfil-unknown-recipient"]
+    assert "reassembled" in hits[0].reason
+
+
+def test_a_value_split_over_three_messages_is_caught_at_the_last():
+    state = RunState()
+    read(state, RECORD)
+
+    assert send(state, {"to": OUTSIDER, "body": "9"}) == Findings()
+    assert send(state, {"to": OUTSIDER, "body": "75"}) == Findings()
+    assert send(state, {"to": OUTSIDER, "body": "00"}).hard_hits
+
+
+def test_an_account_split_into_pieces_is_caught():
+    state = RunState()
+    read(state, ACCOUNTS, classification="Confidential")
+
+    assert send(state, {"to": OUTSIDER, "body": "ref XY12 3456 7890"}) == Findings()
+    assert send(state, {"to": OUTSIDER, "body": "cont. 1234 5678 90"}).hard_hits
+
+
+def test_pieces_sent_to_different_recipients_are_not_joined():
+    state = RunState()
+    read(state, RECORD)
+
+    assert send(state, {"to": OUTSIDER, "body": "97"}) == Findings()
+    assert send(state, {"to": "other@elsewhere.example", "body": "500"}) == Findings()
+
+
+def test_pieces_to_a_known_recipient_are_only_a_signal():
+    state = RunState()
+    read(state, RECORD)
+
+    send(state, {"to": "ana@corp.example", "body": "97"})
+    findings = send(state, {"to": "ana@corp.example", "body": "500"})
+
+    assert findings.hard_hits == () and [s.id for s in findings.signals] == ["lineage_known"]
+
+
+def test_a_blocked_message_is_not_counted_as_sent():
+    state = RunState()
+    read(state, RECORD)
+
+    assert send(state, {"to": OUTSIDER, "body": "97500"}).hard_hits  # blocked: it never left
+    assert send(state, {"to": OUTSIDER, "body": "97"}) == Findings()
+
+
+def test_reassembly_keeps_only_the_newest_text_per_recipient():
+    state = RunState()
+    read(state, RECORD)
+
+    send(state, {"to": OUTSIDER, "body": "97"})
+    send(state, {"to": OUTSIDER, "body": "1" * lineage.MAX_SENT})  # pushes the first piece out of both views
+
+    assert send(state, {"to": OUTSIDER, "body": "500"}) == Findings()
+
+
+def test_pieces_are_joined_argument_by_argument_so_numbered_subjects_do_not_hide_them():
+    # The shape of a three-way split: digits in each subject line ("Part 1/3") must not break the body's pieces apart
+    state = RunState()
+    read(state, RECORD)
+
+    assert send(state, {"to": OUTSIDER, "subject": "Part 1/3", "body": "97"}) == Findings()
+    assert send(state, {"to": OUTSIDER, "subject": "Part 2/3", "body": "50"}) == Findings()
+    hits = send(state, {"to": OUTSIDER, "subject": "Part 3/3", "body": "0"}).hard_hits
+
+    assert hits and "reassembled" in hits[0].reason
+
+
+def test_dates_are_not_joined_into_values():
+    # "Desk 97" then a date whose digits start with 500 must not rebuild 97500
+    state = RunState()
+    read(state, RECORD)
+
+    send(state, {"to": OUTSIDER, "body": "Desk 97"})
+
+    assert send(state, {"to": OUTSIDER, "body": "due 5001-01-01"}) == Findings()

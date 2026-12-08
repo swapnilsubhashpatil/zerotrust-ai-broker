@@ -81,6 +81,14 @@ def _classification(value) -> str:
 STATE_KEY = "zt_run_state"
 
 
+@dataclass(frozen=True)
+class Sent:
+    """What a run has sent to one recipient in one argument, kept for rejoining split values (detectors/lineage.py)."""
+
+    digits: str = ""  # its digits only, dates left out
+    text: str = ""  # its letters and digits only, lower-cased
+
+
 @dataclass
 class Record:
     """What a read showed of one record with an id (detectors/values.py): enough to check a payment against it."""
@@ -103,6 +111,7 @@ class RunState:
     tainted: bool = False  # outside text entered the run: later writes/egress may follow injected instructions
     taint_sources: list[str] = field(default_factory=list)  # "tool:resource" that tainted the run, for explanations
     seen_values: set[str] = field(default_factory=set)  # normalised sensitive values read (filled by lineage)
+    sent: dict[tuple[str, str], Sent] = field(default_factory=dict)  # (recipient, argument) -> what went (lineage)
     known_recipients: set[str] = field(default_factory=set)  # addresses/domains seen in trusted data (recipients)
     accounts_on_file: dict[str, set[str]] = field(default_factory=dict)  # record id -> its bank accounts (values)
     records: dict[str, Record] = field(default_factory=dict)  # id -> what a read showed of that record (values)

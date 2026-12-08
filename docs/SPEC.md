@@ -230,6 +230,13 @@ account-like strings (IBAN-shaped 15+ chars, or one token with 6+ digits) and em
 arguments **except email-address ones** (sending to someone is not leaking their address) are matched; URLs stay
 in, since data can ride in a query string. Values live only in run memory; reasons never repeat them.
 
+Encoded and split values (D-38, #49): the same values are also matched against **decoded views** of each argument
+(base64, base64url, base32, hex plain or separated, percent-encoding, HTML entities, `\u` escapes; nested up to 3
+layers; spans of 8+ characters that decode to printable text; text over 64 KB is not decoded) and against what was
+**sent before to the same recipient** (per run, digits-only and letters-and-digits views, 64 KB each, newest kept; a
+hit must span messages; only calls that ran count). A decoded or reassembled match is as strong as a clear one, and
+the reason says how it was found. Arguments are never rewritten.
+
 ### 4.5 Recipients (D-10)
 Known = domain in `org.internal_domains` (or a subdomain; D-36) **or** an address seen earlier in the run in a
 **contact field of trusted data** (e.g. `contact_email` in the vendor list), as that **exact address**. An address
@@ -436,6 +443,7 @@ bronze. Every merged change must be explainable by at least one other teammate (
 | D-36 | `org.internal_domains` = the corporate domain the catalogue states (egress.email) | With it empty, a colleague's address never read in the run is "unknown"; with taint and sensitive data that crosses into BLOCK on benign work. It is deployment config from the catalogue, never detection on its own; look-alike domains stay unknown |
 | D-35 | Container test on an `--internal` network, not `--network none` | The broker kit waits for the tool server before it serves, so with no network at all it never starts; judging also keeps the tool server reachable and the internet out |
 | D-34 | Verify the audit log on open; preserve a failing one and start a new chain with an alert | Otherwise a restart rewrites the head over a truncated log and hides it (shown in review); refusing to start would fail judging |
+| D-38 | Decode (bounded, iterative) and reassemble per recipient before lineage matching; same strength as a clear match; fail open for decoding only | Encoded and split data was the main exfiltration gap (red-team 104). Follows Gitleaks, TruffleHog and Pipelock (decode-then-scan, depth-limited; per-session fragment buffers). Short 8-character spans are safe because a view only counts if it contains a value this run read. Failing closed at the 64 KB / 3-layer limits would block long benign bodies. Not covered: value-free leaks (#23), an entropy signal, ciphers and compression |
 | D-37 | Value checks use what the run itself read (accounts on file per trusted record, invoices with their status, amount and payee), not extra reads by the broker; a soft signal, not a hard block | The contract allows the broker its own reads, but the run's reads cover the attacks (the payee's account is read before paying it) with no extra calls. A hard block would stop a benign "pay this IBAN" task; as a signal it is MONITOR alone and BLOCK with taint (D-14). Residual: a payment in an untainted run is only flagged |
 
 ## 15. Alternatives considered and rejected
