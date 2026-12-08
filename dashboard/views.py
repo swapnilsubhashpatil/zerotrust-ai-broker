@@ -10,6 +10,7 @@ from dash_iconify import DashIconify
 
 from zt_broker import soc
 from zt_broker.decision import SEVERITY
+from zt_broker.trust import LOW as LOW_TRUST
 
 VERDICTS = list(SEVERITY)  # ALLOW, MONITOR, STEP_UP, BLOCK
 # Three hues at most, taken from the logo and muted to one brightness for the dark page (60-30-10: greys carry the
@@ -20,7 +21,6 @@ DANGER = "#e06a4e"  # the logo's rust: blocked, broken
 NEUTRAL = "#8b919d"  # grey, not a hue: sent to a human
 COLOUR = {"ALLOW": BRAND, "MONITOR": WARN, "STEP_UP": NEUTRAL, "BLOCK": DANGER}
 LABEL = {"ALLOW": "Allowed", "MONITOR": "Flagged", "STEP_UP": "Sent to a human", "BLOCK": "Blocked"}
-LOW_TRUST = 60  # below this, Adaptive Trust turns ALLOW into MONITOR (zt_broker/trust.py)
 
 
 def icon(name: str, size: int = 16) -> DashIconify:

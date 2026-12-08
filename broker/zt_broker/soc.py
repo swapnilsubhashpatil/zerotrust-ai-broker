@@ -1,6 +1,6 @@
 """What the SOC dashboard shows, computed from the audit log (SPEC section 11, ticket #27).
 
-Plain functions over the list of audit records, so they can be tested without Streamlit. dashboard/app.py only
+Plain functions over the list of audit records, so they can be tested without Dash. dashboard/app.py only
 draws what these return. The dashboard only reads: the log, and the HMAC key to check the chain. It never shows
 the key, and records hold no tokens (the broker redacts them before writing).
 """
